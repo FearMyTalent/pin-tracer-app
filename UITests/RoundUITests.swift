@@ -297,6 +297,17 @@ final class RoundUITests: XCTestCase {
             if step == "vlag" { expect(toFlag) } else { XCTAssertTrue(toFlag.waitForNonExistence(timeout: 5)) }
             // De kaart zelf is niet meegeschoven.
             XCTAssertFalse(app.buttons["Terug naar de hole"].exists)
+            guard step == "vlag" else { continue }
+            // Sluit iOS de app af, dan staat de vlag daarna nog op dezelfde plek.
+            let before = toFlag.label
+            app.terminate()
+            app.launch()
+            expect(toFlag)
+            XCTAssertEqual(toFlag.label, before)
+            tap(app.buttons["Clublijst uitklappen"])
+            tap(app.buttons["Green"])
+            expect(flag)
+            sleep(2)
         }
         tap(app.buttons["Hele hole"])
 

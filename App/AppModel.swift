@@ -43,7 +43,7 @@ final class AppModel {
     /// Alleen de green in beeld.
     var closeUp = false
     /// Waar de vlag vandaag staat, per hole van deze ronde.
-    private var flags: [Int: Coordinate] = [:]
+    private var flags: [Int: Coordinate] { didSet { save(flags, "flags") } }
     private(set) var now = Date()
     /// De speler staat bij de volgende tee: vraag of hij verder wil.
     private(set) var asksForNextHole = false
@@ -66,6 +66,7 @@ final class AppModel {
         player = Self.load("player") ?? Player()
         partners = Self.load("partners") ?? []
         notes = Self.load("notes") ?? [:]
+        flags = Self.load("flags") ?? [:]
         let clubMeters: [String: Int] = Self.load("clubs") ?? [:]
         self.clubMeters = clubMeters
         // Wie al afstanden had ingevuld, begint met die clubs en de putter in de tas.

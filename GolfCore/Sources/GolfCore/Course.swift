@@ -4,7 +4,7 @@ public enum Tee: String, CaseIterable, Codable, Sendable {
     case white, yellow, blue, red, orange
 }
 
-public struct Coordinate: Hashable, Sendable {
+public struct Coordinate: Codable, Hashable, Sendable {
     public var lat, lon: Double
     public init(lat: Double, lon: Double) {
         self.lat = lat
