@@ -108,17 +108,21 @@ struct TeePicker: View {
                 Button { tee = option } label: {
                     VStack(spacing: 6) {
                         Circle().fill(option.color)
-                            .stroke(Color.forest.opacity(0.3), lineWidth: 1)
-                            .frame(width: 30, height: 30)
-                            .padding(5)
-                            .overlay { Circle().stroke(isChosen ? Color.cream : .clear, lineWidth: 3) }
+                            .stroke(Color.forest.opacity(isChosen ? 0.6 : 0.3), lineWidth: isChosen ? 1.5 : 1)
+                            .frame(width: isChosen ? 38 : 30, height: isChosen ? 38 : 30)
+                            .overlay {
+                                if isChosen {
+                                    // Een wit vinkje valt weg op de lichte kleuren.
+                                    Image(systemName: "checkmark").font(.body.weight(.heavy))
+                                        .foregroundStyle([.white, .yellow, .orange].contains(option) ? Color.forest : .white)
+                                }
+                            }
+                            .frame(width: 40, height: 40)
                         Text(option.label).font(.subheadline.weight(isChosen ? .bold : .regular))
                             .lineLimit(1)
                             .minimumScaleFactor(0.6)
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
-                    .background(isChosen ? Color.gold : .clear, in: .rect(cornerRadius: 16))
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
@@ -126,5 +130,6 @@ struct TeePicker: View {
                 .accessibilityAddTraits(isChosen ? .isSelected : [])
             }
         }
+        .padding(.vertical, 6)
     }
 }

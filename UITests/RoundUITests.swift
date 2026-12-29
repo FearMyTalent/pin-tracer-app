@@ -108,6 +108,8 @@ final class RoundUITests: XCTestCase {
 
         // Baan, tee, 18 holes.
         tap(button("Best Golf, 18"))
+        tap(app.buttons["Wit"])
+        try shot("wit")
         tap(app.buttons["Blauw"])
         try shot("keuze")
         expect(button("Baanhandicap"))
