@@ -463,10 +463,14 @@ struct HoleMap: UIViewRepresentable {
             flag.coordinate = c
             guard gesture.state != .began, gesture.state != .changed else { return }
             self.dragStart = nil
-            let place = Coordinate(lat: c.latitude, lon: c.longitude)
-            let isOnGreen = gesture.state == .ended && contains(shown.hole.green, place)
-            flag.coordinate = (isOnGreen ? place : centroid(shown.hole.green)).location
-            shown.onFlag(isOnGreen ? place : nil)
+            // Afgebroken, bijvoorbeeld door een oproep: dan blijft hij waar hij stond.
+            var place = shown.flag
+            if gesture.state == .ended {
+                place = Coordinate(lat: c.latitude, lon: c.longitude)
+                if let new = place, !contains(shown.hole.green, new) { place = nil }
+                shown.onFlag(place)
+            }
+            flag.coordinate = (place ?? centroid(shown.hole.green)).location
         }
 
         /// Slepen kan alleen met de green groot in beeld, en alleen vanaf de vlag. De voet van de vlag is linksonder.
