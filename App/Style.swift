@@ -111,11 +111,7 @@ struct TeePicker: View {
                             .stroke(Color.forest.opacity(isChosen ? 0.6 : 0.3), lineWidth: isChosen ? 1.5 : 1)
                             .frame(width: isChosen ? 38 : 30, height: isChosen ? 38 : 30)
                             .overlay {
-                                if isChosen {
-                                    // Een wit vinkje valt weg op de lichte kleuren.
-                                    Image(systemName: "checkmark").font(.body.weight(.heavy))
-                                        .foregroundStyle([.white, .yellow, .orange].contains(option) ? Color.forest : .white)
-                                }
+                                if isChosen { Image(systemName: "checkmark").font(.body.weight(.heavy)) }
                             }
                             .frame(width: 40, height: 40)
                         Text(option.label).font(.subheadline.weight(isChosen ? .bold : .regular))
