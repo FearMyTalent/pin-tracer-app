@@ -8,8 +8,10 @@ import android.location.LocationManager.GPS_PROVIDER
 import android.location.provider.ProviderProperties
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -85,7 +87,8 @@ class RoundTest {
                 rule.activityRule.scenario.recreate()
                 rule.waitForIdle()
                 assertEquals(number, model.round?.hole)
-            } else swipe(up = false)
+            }
+            swipe(up = false)
             if (index < 17) tap("Volgende hole")
         }
         rule.onNodeWithContentDescription("Volgende hole").assertIsNotEnabled()
@@ -191,7 +194,7 @@ class RoundTest {
     private fun shot(name: String) {
         rule.waitForIdle()
         val folder = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
-        val image = instrumentation.uiAutomation.takeScreenshot() ?: error("Geen schermafbeelding")
+        val image = rule.onRoot().captureToImage().asAndroidBitmap()
         File(folder).mkdirs()
         File(folder, "$name.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
