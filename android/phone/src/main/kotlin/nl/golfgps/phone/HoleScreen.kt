@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
@@ -48,6 +49,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -68,9 +70,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -89,6 +93,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import nl.golfgps.core.Advice
@@ -195,6 +200,16 @@ fun HoleScreen(round: Round) {
     }
     BackHandler {
         if (opensHoles) opensHoles = false else if (model.showsSimple && opensMap) opensMap = false else model.isPlaying = false
+    }
+
+    // Donkere Android-knoppen op het crème paneel, lichte op de groene schermen.
+    val view = LocalView.current
+    val activity = LocalActivity.current
+    val isOnCream = sheet == null && !opensHoles && (!model.showsSimple || opensMap)
+    DisposableEffect(isOnCream) {
+        val bars = activity?.window?.let { WindowCompat.getInsetsController(it, view) }
+        bars?.isAppearanceLightNavigationBars = isOnCream
+        onDispose { bars?.isAppearanceLightNavigationBars = false }
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -326,14 +341,18 @@ private fun SwipePanel(round: Round, isSimple: Boolean, content: @Composable () 
                         val gives = if (pull < 0) now.canGoForward else now.canGoBack
                         translationX = shift.value + if (gives) pull else pull / 6
                     }
-                    .verticalScroll(rememberScrollState())
                     .then(if (isSimple) Modifier else Modifier.navigationBarsPadding())
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = if (isSimple) 12.dp else 16.dp).padding(top = 12.dp, bottom = 8.dp),
-                Arrangement.spacedBy(10.dp),
+                Arrangement.spacedBy(if (isSmallScreen()) 6.dp else 10.dp),
             ) { content() }
         }
     }
 }
+
+/** Een kleine, oudere telefoon: dan krijgt het paneel minder hoogte, zodat er kaart overblijft. */
+@Composable
+private fun isSmallScreen() = LocalConfiguration.current.screenHeightDp < 700
 
 @Composable
 private fun HoleBadge(hole: Hole) = Box(Modifier.size(48.dp, 40.dp).clip(RoundedCornerShape(12.dp)).background(Gold), Alignment.Center) {
@@ -587,7 +606,8 @@ private fun Distances(state: Display, hole: Hole) = Box(Modifier.fillMaxWidth().
     val label = if (green == null) "Afstand onbekend" else "${state.title} ${state.toGo} meter, voor $front, achter $back"
     Column(Modifier.align(Alignment.Center).clearAndSetSemantics { contentDescription = label }, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(state.title, color = Caption, style = Type.small)
-        Text(state.toGo.orDash(), fontSize = 76.sp, lineHeight = 78.sp, fontWeight = FontWeight.Bold)
+        val size = if (isSmallScreen()) 54 else 76
+        Text(state.toGo.orDash(), fontSize = size.sp, lineHeight = (size + 2).sp, fontWeight = FontWeight.Bold)
         Text(buildAnnotatedString {
             fun part(name: String, value: String) {
                 append("$name ")
@@ -716,7 +736,7 @@ private fun StrokeCounter(round: Round, hole: Hole, seat: Int, isSimple: Boolean
         Column(Modifier.weight(1f)) {
             Text(if (seat == 0) "Slagen" else "Slagen ${round.names[seat]}", style = Type.title3, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (!isSimple && extra != null) {
-                Text("$extra extra${points?.let { ", ${pointsText(it)}" }.orEmpty()}", color = Caption, style = Type.small, maxLines = 1)
+                Text("$extra extra${points?.let { ", ${pointsText(it)}" }.orEmpty()}", color = Caption, style = Type.small, maxLines = 2)
             }
         }
         FlatButton(
