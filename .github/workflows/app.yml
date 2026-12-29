@@ -1,5 +1,9 @@
 name: App bouwen
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      mac:  # macos-26-intel is langzamer, maar soms wel vrij
+        default: macos-26
 permissions:
   contents: read
 jobs:
@@ -7,8 +11,8 @@ jobs:
     uses: ./.github/workflows/core.yml
   build:
     needs: test
-    runs-on: macos-26
-    timeout-minutes: 50
+    runs-on: ${{ inputs.mac }}
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: Project maken
