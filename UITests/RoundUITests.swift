@@ -193,6 +193,24 @@ final class RoundUITests: XCTestCase {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.41, dy: 0.405)).tap()
         XCTAssertTrue(measured.waitForNonExistence(timeout: 5))
 
+        // De vlag verslepen op de green: de meters gelden dan tot de vlag. Naast de green gaat hij terug naar het midden.
+        tap(app.buttons["Green"])
+        let flag = app.descendants(matching: .any)["Vlag"].firstMatch
+        let toFlag = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Vlag ")).firstMatch
+        expect(flag)
+        sleep(2)
+        try shot("helling")
+        XCTAssertFalse(toFlag.exists)
+        for (step, distance) in [("vlag", 45.0), ("vlagterug", 400)] {
+            let start = flag.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: distance)))
+            try shot(step)
+            if step == "vlag" { expect(toFlag) } else { XCTAssertTrue(toFlag.waitForNonExistence(timeout: 5)) }
+            // De kaart zelf is niet meegeschoven.
+            XCTAssertFalse(app.buttons["Terug naar de hole"].exists)
+        }
+        tap(app.buttons["Hele hole"])
+
         // Plek vastzetten met een dubbeltik, losmaken, en de GPS opnieuw starten.
         let toGreen = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Midden green ")).firstMatch
         expect(toGreen)

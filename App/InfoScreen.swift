@@ -10,6 +10,7 @@ struct InfoScreen: View {
     @AppStorage("showsHazards") private var showsHazards = false
     @AppStorage("showsClubs") private var showsClubs = true
     @AppStorage("showsWind") private var showsWind = true
+    @AppStorage("showsSlope") private var showsSlope = true
     @AppStorage("showsSimple") private var showsSimple = false
 
     var body: some View {
@@ -39,16 +40,19 @@ struct InfoScreen: View {
                     Toggle("Afstand tot bunkers en water", isOn: $showsHazards)
                     Toggle("Clubs en advies", isOn: $showsClubs)
                     Toggle("Wind in het advies", isOn: $showsWind).disabled(!showsClubs)
+                    Toggle("Helling van de green", isOn: $showsSlope).disabled(!showsClubs)
                 } header: {
                     SectionTitle("Op het scherm")
                 } footer: {
-                    Text("Zet clubs en advies uit bij wedstrijden en rondes voor je handicap. Clubadvies mag dan niet (golfregel 4.3a). De wind gaat dan ook uit.").smallPrint()
+                    Text("Zet clubs en advies uit bij wedstrijden en rondes voor je handicap. Clubadvies mag dan niet (golfregel 4.3a). De wind en de helling gaan dan ook uit.").smallPrint()
                 }
                 .creamRows()
                 Section {
                     Text("De afstand geldt vanaf je telefoon, niet vanaf de bal. Loop na je slag naar je bal: de app meet elke seconde opnieuw.")
                     Text("De app ziet niet dat je slaat. Tik zelf op + bij elke slag.")
                     Text("Tik op de kaart om te meten hoe ver iets is. Tik op het witte richtpunt om de meting weg te halen.")
+                    Text("Tik op Green voor de helling: donkergroen is laag, goud is hoog. De pijltjes wijzen naar beneden, een grotere pijl is steiler en een stip is bijna vlak. Kleine glooiingen zie je niet, en een green die na 2022 is verbouwd klopt niet.")
+                    Text("Sleep daar de vlag naar waar hij vandaag staat. Het grote getal en het advies gelden dan tot de vlag. Naast de green loslaten zet hem terug in het midden.")
                     Text("Komt de club van het advies in het water of een bunker, dan noemt de app een andere. Hij gaat uit van een rechte slag met de afstand uit Mijn tas.")
                     Text("Het advies rekent met de wind in de speelrichting van de hole; pijltje omhoog is wind mee. Het is een verwachting voor de omgeving, elke 5 minuten opgehaald: tussen de bomen kan het anders zijn. Zonder internet telt de wind niet mee.")
                     Text("Sta je bij de volgende tee, dan vraagt de app of je verder wilt. Dat kan alleen als de app open is.")
@@ -61,6 +65,7 @@ struct InfoScreen: View {
                 Section {
                     Link("Baan: © OpenStreetMap-bijdragers (ODbL)", destination: URL(string: "https://www.openstreetmap.org/copyright")!)
                     Link("Luchtfoto 2026: PDOK / Beeldmateriaal.nl (CC BY 4.0)", destination: URL(string: "https://www.pdok.nl")!)
+                    Link("Helling: Actueel Hoogtebestand Nederland 4, gemeten 2020-2022, via PDOK (CC0)", destination: URL(string: "https://www.ahn.nl")!)
                     Link("Wind: Open-Meteo.com (CC BY 4.0). De app stuurt alleen de plek van de baan.", destination: URL(string: "https://open-meteo.com")!)
                     LabeledContent("Baan gecontroleerd op", value: model.course.checkedOn)
                     Text("Lettertype: Cormorant Garamond (SIL Open Font License)")

@@ -42,6 +42,8 @@ final class AppModel {
     var following = true
     /// Alleen de green in beeld.
     var closeUp = false
+    /// Waar de vlag vandaag staat, per hole van deze ronde.
+    private var flags: [Int: Coordinate] = [:]
     private(set) var now = Date()
     /// De speler staat bij de volgende tee: vraag of hij verder wil.
     private(set) var asksForNextHole = false
@@ -107,6 +109,12 @@ final class AppModel {
         }
     }
 
+    /// `nil`: de speler heeft de vlag niet verplaatst, dan staat hij in het midden van de green.
+    var flag: Coordinate? {
+        get { round.flatMap { flags[$0.hole] } }
+        set { if let round { flags[round.hole] = newValue } }
+    }
+
     private var noteKey: String? {
         // Bij een tweede keer rond is het dezelfde hole.
         round.map { "\(course.id)/\(course.isPlayedTwice ? ($0.hole - 1) % 9 + 1 : $0.hole)" }
@@ -168,6 +176,7 @@ final class AppModel {
     /// Gooit de lopende ronde weg, ook de slagen.
     func discard() {
         show { $0 = nil }
+        flags = [:]
         isPlaying = false
     }
 

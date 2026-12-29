@@ -22,5 +22,6 @@ De code valt onder de [MIT-licentie](LICENSE). Materiaal van anderen houdt zijn 
 ## Bronnen
 
 Baangegevens: © OpenStreetMap-bijdragers (ODbL). Luchtfoto: PDOK / Beeldmateriaal.nl (CC BY 4.0).
+Helling van de greens: Actueel Hoogtebestand Nederland 4, via PDOK (CC0).
 Lettertype: Cormorant Garamond ([SIL Open Font License](App/Fonts/OFL.txt)).
 Lengtes, slagvolgorde en ratings in `data/` komen van de golfbanen zelf.

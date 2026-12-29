@@ -3,6 +3,10 @@ import SwiftUI
 /// Wat er per versie nieuw is. Nieuwe versie: bovenaan toevoegen en MARKETING_VERSION in project.yml ophogen.
 struct ChangelogScreen: View {
     private static let versions: [(number: String, date: String, changes: [String])] = [
+        ("1.10", "29 december 2026", [
+            "Helling van de green: tik op Green en zie wat hoog en laag is, met pijltjes naar beneden",
+            "Vlag verplaatsen: sleep hem op de green naar waar hij vandaag staat, de meters en het advies gelden dan tot de vlag",
+        ]),
         ("1.9", "29 december 2026", [
             "De scorekaart die je deelt ziet eruit als die in de app",
             "Gps: valt een meting weg, dan blijven de afstand en de kaart 30 seconden staan",

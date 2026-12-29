@@ -7,6 +7,14 @@ let courseFolder = URL(filePath: #filePath)
     .appending(path: "App/Resources/courses")
 let bestGolfFile = courseFolder.appending(path: "best-golf.geojson")
 
+@Test(arguments: ["best-golf", "the-duke", "haverleij", "loonsche-duynen", "bonte-bij"])
+func everyGreenHasASlope(course: String) {
+    for hole in 1...18 {
+        let file = courseFolder.deletingLastPathComponent().appending(path: "slopes/\(course)-\(hole).webp")
+        #expect(FileManager.default.fileExists(atPath: file.path), "\(file.lastPathComponent)")
+    }
+}
+
 /// Plat vlak in meters, los van de code in GolfCore.
 private func meters(_ c: Coordinate) -> (x: Double, y: Double) {
     ((c.lon - 5.4) * 111_320 * cos(51.49 * .pi / 180), (c.lat - 51.49) * 111_195)

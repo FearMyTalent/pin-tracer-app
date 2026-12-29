@@ -21,21 +21,22 @@ public struct Advice: Equatable, Sendable {
     public let hazard: HazardKind?
 }
 
-/// Clubadvies tot het midden van de green, om water en bunkers heen. `nil` zonder clubs of als je op de green staat.
+/// Clubadvies tot de vlag, en zonder vlag tot het midden van de green, om water en bunkers heen. `nil` zonder clubs of als je op de green staat.
 /// Met wind rekent hij met hoe ver elke club dan komt.
-public func advice(from p: Coordinate, hole: Hole, clubs: [Club], wind: Wind?) -> Advice? {
-    guard let wind else { return advice(from: p, hole: hole, clubs: clubs) }
+public func advice(from p: Coordinate, hole: Hole, clubs: [Club], wind: Wind?, flag: Coordinate? = nil) -> Advice? {
+    guard let wind else { return advice(from: p, hole: hole, clubs: clubs, flag: flag) }
     let factor = wind.factor(toward: playDirection(from: p, hole: hole))
     let blown = clubs.map { Club(name: $0.name, meters: max(1, Int((Double($0.meters) / factor).rounded()))) }
-    guard let result = advice(from: p, hole: hole, clubs: blown) else { return nil }
+    guard let result = advice(from: p, hole: hole, clubs: blown, flag: flag) else { return nil }
     // Laat de slagafstand zien die de speler zelf heeft ingevuld.
     func own(_ club: Club) -> Club { clubs.first { $0.name == club.name } ?? club }
     return Advice(club: own(result.club), avoided: result.avoided.map(own), hazard: result.hazard)
 }
 
-public func advice(from p: Coordinate, hole: Hole, clubs: [Club]) -> Advice? {
+public func advice(from p: Coordinate, hole: Hole, clubs: [Club], flag: Coordinate? = nil) -> Advice? {
     let green = greenDistances(from: p, green: hole.green)
-    guard let back = green.back, let best = suggestedClub(for: green.middle, from: clubs) else { return nil }
+    let toGo = flag.map { Int(distance(p, $0).rounded()) } ?? green.middle
+    guard let back = green.back, let best = suggestedClub(for: toGo, from: clubs) else { return nil }
 
     // shortcut: rekent met waar de bal ligt als je recht slaat, met 8 m speling. Meenemen hoe ver iemand afwijkt kan zodra de app slagen meet.
     func trouble(_ club: Club) -> HazardKind? {
@@ -48,12 +49,12 @@ public func advice(from p: Coordinate, hole: Hole, clubs: [Club]) -> Advice? {
     }
 
     // Dichterbij dan de kortste club sla je zachter: dan zegt de slagafstand niet waar de bal komt.
-    guard green.middle >= clubs.map(\.meters).min() ?? 0, let hazard = trouble(best) else {
+    guard toGo >= clubs.map(\.meters).min() ?? 0, let hazard = trouble(best) else {
         return Advice(club: best, avoided: nil, hazard: nil)
     }
     // Ver over de green heen is geen uitweg.
     let safe = clubs.filter { $0.meters <= back + 10 && trouble($0) == nil }
-    return Advice(club: suggestedClub(for: green.middle, from: safe) ?? best, avoided: best, hazard: hazard)
+    return Advice(club: suggestedClub(for: toGo, from: safe) ?? best, avoided: best, hazard: hazard)
 }
 
 /// De clubs die meegaan de baan op. Meer dan 14 mag niet (golfregel 4.1b), de putter telt mee.

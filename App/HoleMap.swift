@@ -15,11 +15,16 @@ struct HoleMap: UIViewRepresentable {
     let target: Coordinate?
     let club: Club?
     let closeUp: Bool
+    /// Hoogte en helling van de green.
+    let showsSlope: Bool
+    /// `nil` is het midden van de green.
+    let flag: Coordinate?
     /// De speler heeft zijn plek zelf aangewezen: verberg de GPS-stip.
     let isLocked: Bool
     @Binding var following: Bool
     let onTap: (Coordinate?) -> Void
     let onDoubleTap: (Coordinate) -> Void
+    let onFlag: (Coordinate?) -> Void
 
     /// Hoogte van de balk die boven over de kaart ligt, onder de statusbalk.
     static let headerHeight: CGFloat = 72
@@ -57,6 +62,10 @@ struct HoleMap: UIViewRepresentable {
         map.addGestureRecognizer(double)
         let single = UITapGestureRecognizer(target: coordinator, action: #selector(Coordinator.tapped))
         map.addGestureRecognizer(single)
+        coordinator.drag.addTarget(coordinator, action: #selector(Coordinator.dragged))
+        coordinator.drag.maximumNumberOfTouches = 1
+        coordinator.drag.delegate = coordinator
+        map.addGestureRecognizer(coordinator.drag)
         for gesture in [UIPanGestureRecognizer(), UIPinchGestureRecognizer(), UIRotationGestureRecognizer()] {
             gesture.addTarget(coordinator, action: #selector(Coordinator.moved))
             gesture.delegate = coordinator
@@ -114,6 +123,11 @@ struct HoleMap: UIViewRepresentable {
         private var shown: HoleMap
         private var drawnHole = 0
         private var drawnHazards = 0
+        private var drawnSlope = false
+        /// Sleept de vlag.
+        let drag = UIPanGestureRecognizer()
+        /// Voet van de vlag aan het begin van het slepen. `nil` als er niet gesleept wordt.
+        private var dragStart: CGPoint?
         private var hazardSigns: [MKPointAnnotation] = []
         private var framed: Frame?
         private var measurement: [any MKOverlay] = []
@@ -137,13 +151,14 @@ struct HoleMap: UIViewRepresentable {
             // Bij het openen heeft de kaart nog geen afmeting: probeer het na de opmaak opnieuw.
             if map.bounds.isEmpty { Task { frameIfNeeded(map) } }
             // De vormen liggen vast, dus het aantal zegt genoeg over welke soorten er aan staan.
-            if drawnHole != view.hole.number || drawnHazards != view.hazards.count {
+            if drawnHole != view.hole.number || drawnHazards != view.hazards.count || drawnSlope != view.showsSlope {
                 drawnHole = view.hole.number
                 drawnHazards = view.hazards.count
+                drawnSlope = view.showsSlope
                 // De lijnen horen boven de vlakken: teken ze straks opnieuw.
                 marked = nil
                 measured = []
-                map.removeOverlays(map.overlays.filter { $0 is MKPolygon || $0 is MKMultiPolygon })
+                map.removeOverlays(map.overlays.filter { $0 is MKPolygon || $0 is MKMultiPolygon || $0 is Slope })
                 // Een vlak per soort: tientallen losse vlakken maken de kaart traag.
                 for kind in [HazardKind.bunker, .water] {
                     let shapes = MKMultiPolygon(view.hazards.filter { $0.kind == kind }.map { polygon($0.outline, "") })
@@ -161,10 +176,14 @@ struct HoleMap: UIViewRepresentable {
                     return sign
                 }
                 map.addAnnotations(hazardSigns)
-                map.addOverlay(polygon(view.hole.green, "green"), level: .aboveLabels)
-                flag.coordinate = centroid(view.hole.green).location
+                let green = polygon(view.hole.green, "green")
+                if view.showsSlope, let slope = Slope(course: view.course, hole: view.hole, area: green.boundingMapRect) {
+                    map.addOverlay(slope, level: .aboveLabels)
+                }
+                map.addOverlay(green, level: .aboveLabels)
                 map.addAnnotation(flag)
             }
+            if dragStart == nil { flag.coordinate = (view.flag ?? centroid(view.hole.green)).location }
             drawAim(map)
             drawSpot(map)
             drawMarks(map)
@@ -320,6 +339,7 @@ struct HoleMap: UIViewRepresentable {
 
         func mapView(_ mapView: MKMapView, rendererFor overlay: any MKOverlay) -> MKOverlayRenderer {
             if overlay is Photo { return PhotoRenderer(overlay: overlay) }
+            if let slope = overlay as? Slope { return SlopeRenderer(slope) }
             if let line = overlay as? MKPolyline {
                 let renderer = MKPolylineRenderer(polyline: line)
                 renderer.strokeColor = line.title == "club" ? UIColor(.cream) : line.title == "mark" ? UIColor(.photoGold) : .white
@@ -332,7 +352,7 @@ struct HoleMap: UIViewRepresentable {
             let color = isGreen ? .white : overlay.title == HazardKind.water.rawValue ? UIColor(.water) : UIColor(.photoGold)
             renderer.strokeColor = color
             renderer.lineWidth = isGreen ? 4 : 2.5
-            renderer.fillColor = color.withAlphaComponent(0.25)
+            renderer.fillColor = color.withAlphaComponent(isGreen && drawnSlope ? 0 : 0.25)
             return renderer
         }
 
@@ -357,7 +377,12 @@ struct HoleMap: UIViewRepresentable {
             view.layer.shadowOffset = .zero
             // Een tik op het richtpunt of de vlag blijft zo een tik op de kaart.
             view.isUserInteractionEnabled = false
-            if isFlag { view.centerOffset = CGPoint(x: symbol.size.width / 2, y: -symbol.size.height / 2) }
+            if isFlag {
+                view.centerOffset = CGPoint(x: symbol.size.width / 2, y: -symbol.size.height / 2)
+                view.zPriority = .max
+                view.isAccessibilityElement = true
+                view.accessibilityLabel = "Vlag"
+            }
             return view
         }
 
@@ -428,14 +453,70 @@ struct HoleMap: UIViewRepresentable {
             if gesture.state == .began { shown.following = false }
         }
 
+        /// Buiten de green zet de vlag terug in het midden.
+        @objc func dragged(_ gesture: UIPanGestureRecognizer) {
+            guard let map = gesture.view as? MKMapView else { return }
+            if gesture.state == .began { dragStart = map.convert(flag.coordinate, toPointTo: map) }
+            guard let dragStart else { return }
+            let moved = gesture.translation(in: map)
+            let c = map.convert(CGPoint(x: dragStart.x + moved.x, y: dragStart.y + moved.y), toCoordinateFrom: map)
+            flag.coordinate = c
+            guard gesture.state != .began, gesture.state != .changed else { return }
+            self.dragStart = nil
+            let place = Coordinate(lat: c.latitude, lon: c.longitude)
+            let isOnGreen = gesture.state == .ended && contains(shown.hole.green, place)
+            flag.coordinate = (isOnGreen ? place : centroid(shown.hole.green)).location
+            shown.onFlag(isOnGreen ? place : nil)
+        }
+
+        /// Slepen kan alleen met de green groot in beeld, en alleen vanaf de vlag. De voet van de vlag is linksonder.
+        func gestureRecognizer(_ a: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            guard a === drag, let map = a.view as? MKMapView else { return true }
+            let foot = map.convert(flag.coordinate, toPointTo: map), point = touch.location(in: map)
+            return shown.closeUp && hypot(foot.x + 13 - point.x, foot.y - 15 - point.y) < 36
+        }
+
         func gestureRecognizer(_ a: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith b: UIGestureRecognizer) -> Bool {
-            !(a is UITapGestureRecognizer)
+            !(a is UITapGestureRecognizer) && a !== drag && b !== drag
         }
 
         /// De dubbeltik van de kaart zelf zou inzoomen: die wacht op de onze en gaat dus nooit af.
+        /// Ook schuiven wacht, tot zeker is dat je niet de vlag sleept.
         func gestureRecognizer(_ a: UIGestureRecognizer, shouldBeRequiredToFailBy b: UIGestureRecognizer) -> Bool {
-            a is UITapGestureRecognizer && (b as? UITapGestureRecognizer)?.numberOfTapsRequired == 2
+            a === drag || a is UITapGestureRecognizer && (b as? UITapGestureRecognizer)?.numberOfTapsRequired == 2
         }
+    }
+}
+
+/// Hoogte van de green in kleur, met pijltjes naar beneden. Gemaakt door tools/fetch_slopes.py, passend op de rechthoek om de green.
+private final class Slope: NSObject, MKOverlay {
+    let boundingMapRect: MKMapRect
+    let coordinate: CLLocationCoordinate2D
+    let image: UIImage
+
+    init?(course: Course, hole: Hole, area: MKMapRect) {
+        guard let file = Bundle.main.url(forResource: "\(course.id)-\(hole.number)", withExtension: "webp"),
+              let image = UIImage(contentsOfFile: file.path) else { return nil }
+        self.image = image.preparingForDisplay() ?? image
+        boundingMapRect = area
+        coordinate = MKMapPoint(x: area.midX, y: area.midY).coordinate
+    }
+}
+
+private final class SlopeRenderer: MKOverlayRenderer {
+    private let image: UIImage
+    private let area: MKMapRect
+
+    init(_ slope: Slope) {
+        image = slope.image
+        area = slope.boundingMapRect
+        super.init(overlay: slope)
+    }
+
+    nonisolated override func draw(_ mapRect: MKMapRect, zoomScale: MKZoomScale, in context: CGContext) {
+        UIGraphicsPushContext(context)
+        defer { UIGraphicsPopContext() }
+        image.draw(in: rect(for: area))
     }
 }
 

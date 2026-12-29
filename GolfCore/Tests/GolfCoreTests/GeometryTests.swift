@@ -89,6 +89,9 @@ private func square(_ x: Double, _ y: Double, half: Double) -> [Coordinate] {
         #expect(result(hole(Hazard(kind: .bunker, outline: square(0, 170, half: 5))), eight, from: 60) == ["8i", nil, nil])
         #expect(result(hole(water), seven, from: 150) == nil)
         #expect(result(hole(water)) == nil)
+        // De vlag achter op de green vraagt een langere club dan het midden.
+        #expect(advice(from: player, hole: hole(), clubs: [hybrid, seven], flag: at(0, 158))?.club == hybrid)
+        #expect(advice(from: player, hole: hole(), clubs: [hybrid, seven], wind: nil, flag: at(0, 142))?.club == seven)
     }
 
     @Test func playsTowardsTheBendFirst() {

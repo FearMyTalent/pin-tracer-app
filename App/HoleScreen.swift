@@ -13,6 +13,7 @@ struct HoleScreen: View {
     @AppStorage("showsHazards") private var showsHazards = false
     @AppStorage("showsClubs") private var showsClubs = true
     @AppStorage("showsWind") private var showsWind = true
+    @AppStorage("showsSlope") private var showsSlope = true
     /// De clublijst op de kaart is uitgeklapt. Bij elke hole begint hij weer dicht.
     @State private var opensClubs = UserDefaults.standard.bool(forKey: "demoOpenClubs")
     /// Alleen het getal, de slagen en de scorekaart.
@@ -51,7 +52,7 @@ struct HoleScreen: View {
                         distances(state, hole, advice?.club)
                         // Ook zonder actuele plek: als de regel verdwijnt, verspringt de kaart.
                         if let wind {
-                            windLine(wind, playDirection(from: state.origin ?? tee, hole: hole), state.green?.middle)
+                            windLine(wind, playDirection(from: state.origin ?? tee, hole: hole), state.toGo)
                                 .compositingGroup()
                                 .opacity(state.isStale ? 0.4 : 1)
                         }
@@ -143,7 +144,7 @@ struct HoleScreen: View {
     private func bigNumber(_ state: Display) -> some View {
         VStack(spacing: 0) {
             VStack(spacing: 0) {
-                Text(state.green.map { "\($0.middle)" } ?? "–")
+                Text(state.toGo.map { "\($0)" } ?? "–")
                     .font(.system(size: 260, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .lineLimit(1)
@@ -158,7 +159,7 @@ struct HoleScreen: View {
             .opacity(state.isStale ? 0.4 : 1)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(state.green.map { "Midden green \($0.middle) meter" } ?? "Afstand onbekend")
+            .accessibilityLabel(state.toGo.map { "\(state.toFlag == nil ? "Midden green" : "Vlag") \($0) meter" } ?? "Afstand onbekend")
             // Houdt altijd plek, anders verspringt het getal.
             noticeBar(state.notice ?? " ", state).opacity(state.notice == nil ? 0 : 1).accessibilityHidden(state.notice == nil)
         }
@@ -221,13 +222,16 @@ struct HoleScreen: View {
 
     private func map(_ hole: Hole, _ tee: Coordinate, _ state: Display, _ advice: Advice?) -> some View {
         @Bindable var model = model
+        // Net als clubadvies mag de helling niet zomaar bij een wedstrijd.
+        let showsSlope = showsSlope && showsClubs && model.closeUp
         return HoleMap(
             course: model.course, hole: hole, tee: tee,
             hazards: model.course.hazards.filter { $0.kind == .water ? showsWater : showsBunkers }, showsLines: showsLines,
             position: state.origin, isStale: state.isStale, target: model.target,
             club: showsClubs ? model.clubs.first { $0.name == model.club } : nil, closeUp: model.closeUp,
+            showsSlope: showsSlope, flag: model.flag,
             isLocked: model.spot != nil, following: $model.following,
-            onTap: { model.target = $0 }, onDoubleTap: { model.lock(at: $0) }
+            onTap: { model.target = $0 }, onDoubleTap: { model.lock(at: $0) }, onFlag: { model.flag = $0 }
         )
         .ignoresSafeArea(edges: .top)
         .overlay {
@@ -267,7 +271,8 @@ struct HoleScreen: View {
                 if !state.isStale, let advice, let avoided = advice.avoided { warning(advice, avoided) }
                 if let notice = state.notice { noticeBar(notice, state) }
                 HStack {
-                    Spacer()
+                    if showsSlope { slopeLegend }
+                    Spacer(minLength: 0)
                     if !model.following {
                         Button { model.following = true } label: { roundIcon("location.fill") }
                             .accessibilityLabel("Terug naar de hole")
@@ -291,6 +296,28 @@ struct HoleScreen: View {
         }
     }
 
+    /// Kleuren gelijk aan tools/fetch_slopes.py.
+    private var slopeLegend: some View {
+        HStack(spacing: 6) {
+            Text("Laag")
+            LinearGradient(
+                stops: [.init(color: .forest, location: 0), .init(color: .pine, location: 0.35), .init(color: .gold, location: 0.7), .init(color: .photoGold, location: 1)],
+                startPoint: .leading, endPoint: .trailing
+            )
+            // Met de knop voor je plek erbij is er minder ruimte.
+            .frame(width: model.following ? 48 : 20, height: 12)
+            .border(Color.sage)
+            Text("Hoog")
+        }
+        .font(.subheadline.bold())
+        .fixedSize()
+        .padding(.horizontal, 10)
+        .frame(minHeight: 48)
+        .background(Color.overPhoto, in: .capsule)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Helling: donkergroen is laag, goud is hoog")
+    }
+
     private func warning(_ advice: Advice, _ avoided: Club) -> some View {
         let trouble = "\(avoided.name) komt in \(advice.hazard == .water ? "het water" : "een bunker")"
         return Label(advice.club == avoided ? "Let op: \(trouble)" : "\(trouble): neem \(advice.club.name)", systemImage: "exclamationmark.triangle.fill")
@@ -302,7 +329,7 @@ struct HoleScreen: View {
             .frame(maxWidth: .infinity)
     }
 
-    /// Knoppen per club. Geel is het advies tot het midden van de green, blauw de gekozen club.
+    /// Knoppen per club. Geel is het advies tot de vlag, blauw de gekozen club.
     private func clubStrip(advice: Club?) -> some View {
         ScrollViewReader { scroller in
             ScrollView(showsIndicators: false) {
@@ -360,17 +387,22 @@ struct HoleScreen: View {
     private func distances(_ state: Display, _ hole: Hole, _ advice: Club?) -> some View {
         func text(_ meters: Int?) -> String { meters.map { "\($0)" } ?? "–" }
         let front = text(state.green?.front), middle = text(state.green?.middle), back = text(state.green?.back)
+        let toGo = text(state.toGo), title = state.toFlag == nil ? "Midden green" : "Vlag"
         return VStack(spacing: 0) {
-            Text("Midden green").font(.subheadline.weight(.medium)).foregroundStyle(Color.caption)
-            Text(middle).font(.system(size: 80, weight: .bold, design: .rounded)).frame(height: 82)
-            Text("Voor \(Text(front).bold())   Achter \(Text(back).bold())").font(.callout)
+            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(Color.caption)
+            Text(toGo).font(.system(size: 80, weight: .bold, design: .rounded)).frame(height: 82)
+            if state.toFlag == nil {
+                Text("Voor \(Text(front).bold())   Achter \(Text(back).bold())").font(.callout)
+            } else {
+                Text("Voor \(Text(front).bold())  Midden \(Text(middle).bold())  Achter \(Text(back).bold())").font(.callout)
+            }
         }
         .monospacedDigit()
         .frame(maxWidth: .infinity)
         .padding(.top, 4)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
-            state.green == nil ? "Afstand onbekend" : "Midden green \(middle) meter, voor \(front), achter \(back)")
+            state.green == nil ? "Afstand onbekend" : "\(title) \(toGo) meter, voor \(front), achter \(back)")
         .overlay(alignment: .leading) {
             if showsHazards, let origin = state.origin {
                 VStack(alignment: .leading, spacing: 4) {
@@ -581,6 +613,10 @@ private struct Display {
     var needsSettings = false
     var notice: String?
     var green: GreenDistances?
+    /// Alleen als de speler de vlag heeft verplaatst.
+    var toFlag: Int?
+    /// Het grote getal: tot de vlag, of tot het midden van de green.
+    var toGo: Int? { toFlag ?? green?.middle }
     var advice: Advice?
 
     init(model: AppModel, hole: Hole, tee: Coordinate, wind: Wind?) {
@@ -615,7 +651,8 @@ private struct Display {
             }
         }
         green = origin.map { greenDistances(from: $0, green: hole.green) }
-        advice = origin.flatMap { GolfCore.advice(from: $0, hole: hole, clubs: model.clubs, wind: wind) }
+        toFlag = origin.flatMap { origin in model.flag.map { Int(distance(origin, $0).rounded()) } }
+        advice = origin.flatMap { GolfCore.advice(from: $0, hole: hole, clubs: model.clubs, wind: wind, flag: model.flag) }
     }
 }
 
