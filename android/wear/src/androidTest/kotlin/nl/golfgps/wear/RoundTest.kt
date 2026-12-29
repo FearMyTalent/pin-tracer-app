@@ -1,0 +1,219 @@
+package nl.golfgps.wear
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.location.Location
+import android.location.LocationManager
+import android.location.LocationManager.GPS_PROVIDER
+import android.location.provider.ProviderProperties
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
+import androidx.test.platform.app.InstrumentationRegistry
+import nl.golfgps.core.Bag
+import nl.golfgps.core.Coordinate
+import nl.golfgps.core.Hole
+import nl.golfgps.core.Player
+import nl.golfgps.core.StrokeKind
+import nl.golfgps.core.Tee
+import nl.golfgps.core.centroid
+import nl.golfgps.core.distance
+import nl.golfgps.core.greenDistances
+import nl.golfgps.core.points
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.BeforeClass
+import org.junit.Rule
+import org.junit.Test
+import java.io.File
+
+/** Speelt op een nagebootst horloge, zonder telefoon en zonder internet. */
+class RoundTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    private val manager = instrumentation.targetContext.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+    private val model get() = rule.activity.model
+
+    @After fun stop() {
+        rule.runOnUiThread { model.finish() }
+        runCatching { manager.removeTestProvider(GPS_PROVIDER) }
+    }
+
+    @Test fun heleRonde() {
+        useFakeGps()
+        shot("1-banen")
+        rule.onNodeWithText("De Haverleij").performClick()
+        rule.onNodeWithContentDescription("Tee geel").performClick()
+        shot("2-nieuwe-ronde")
+        rule.onNodeWithText("start op hole 10").performClick()
+
+        val course = model.courses.first { it.id == "haverleij" }
+        val order = (10..18) + (1..9)
+        order.forEachIndexed { index, number ->
+            val hole = course.holes[number - 1]
+            val place = hole.before(150.0)
+            measureAt(place, "Midden green ${greenDistances(place, hole.green).middle} meter")
+            if (index == 0) {
+                rule.onNodeWithContentDescription("Vorige hole").assertIsNotEnabled()
+                shot("3-afstand")
+            }
+
+            swipe(up = true)
+            // Par plus een: met een strafslag en twee putts, en een keer te veel getikt.
+            repeat(hole.par - 2) { tap("Slag erbij") }
+            tap("Strafslag erbij")
+            tap("Putt erbij")
+            tap("Putt erbij")
+            tap("Slag erbij")
+            tap("Slag eraf")
+            rule.onNodeWithContentDescription("Slagen: ${hole.par + 1}").assertIsDisplayed()
+            if (index == 0) shot("4-slagen")
+
+            if (index == 8) {
+                // Halverwege valt de app weg: alles komt terug van de opslag.
+                rule.activityRule.scenario.recreate()
+                rule.waitForIdle()
+                assertEquals(number, model.round?.hole)
+            } else swipe(up = false)
+            if (index < 17) tap("Volgende hole")
+        }
+        rule.onNodeWithContentDescription("Volgende hole").assertIsNotEnabled()
+
+        val round = model.round!!
+        assertEquals(course.holes.associate { it.number to it.par + 1 }, round.strokes)
+        assertEquals(18, round.count(StrokeKind.PENALTY))
+        assertEquals(36, round.count(StrokeKind.PUTT))
+        swipe(up = true)
+        swipe(up = true)
+        rule.waitForIdle()
+        shot("5-holes")
+        val total = course.holes.sumOf { it.par } + 18
+        scrollTo("Totaal $total (+18)", up = false)
+        rule.onNodeWithText("${round.points(course)} punten").assertIsDisplayed()
+        shot("6-totaal")
+        scrollTo("Ronde afsluiten", up = true)
+        rule.onNodeWithText("Ronde afsluiten").performClick()
+        scrollTo("Afsluiten", up = true)
+        shot("7-afsluiten")
+        rule.onNodeWithText("Afsluiten").performClick()
+        rule.onNodeWithText("Kies een baan").assertIsDisplayed()
+        assertNull(model.round)
+        assertEquals(round.strokes, model.history.first().strokes)
+    }
+
+    @Test fun bijzondereSituaties() {
+        useFakeGps()
+        rule.onNodeWithText("De Haverleij").performClick()
+        rule.onNodeWithText("start op hole 1").performClick()
+        rule.onNodeWithText("Zoekt gps").assertIsDisplayed()
+        shot("8-zoekt-gps")
+        val hole = model.hole!!
+        val place = hole.before(120.0)
+        val middle = "Midden green ${greenDistances(place, hole.green).middle} meter"
+        measureAt(place, middle, accuracy = 14f)
+        shot("9-onzeker")
+        measureAt(Coordinate(52.3, 4.9), "Midden green ${greenDistances(hole.tees.getValue(Tee.YELLOW), hole.green).middle} meter")
+        shot("10-niet-op-de-baan")
+        measureAt(place, middle)
+        val before = model.phone
+        rule.runOnUiThread { model.receive(before.copy(showsClubs = false)) }
+        assertNull(model.display().club)
+        shot("11-clubs-uit")
+        val flag = hole.green.first()
+        rule.runOnUiThread { model.receive(before.copy(flags = mapOf(1 to flag))) }
+        shot("12-vlag")
+        rule.onNodeWithContentDescription("Vlag ${Math.round(distance(place, flag))} meter").assertIsDisplayed()
+        rule.runOnUiThread { rule.activity.isAmbient = true }
+        rule.onNodeWithText("0 slagen").assertIsDisplayed()
+        shot("13-arm-omlaag")
+        rule.runOnUiThread { rule.activity.isAmbient = false }
+        measureAt(place, "Vlag ${Math.round(distance(place, flag))} meter")
+    }
+
+    /** Punt op de lijn van tee naar green, zoveel meter voor het midden, of de tee zelf als de hole korter is. */
+    private fun Hole.before(meters: Double): Coordinate {
+        val green = centroid(green)
+        val tee = tees.getValue(Tee.YELLOW)
+        val part = (meters / distance(tee, green)).coerceAtMost(1.0)
+        return Coordinate(green.lat + (tee.lat - green.lat) * part, green.lon + (tee.lon - green.lon) * part)
+    }
+
+    private fun useFakeGps() {
+        manager.addTestProvider(GPS_PROVIDER, ProviderProperties.Builder().setAccuracy(ProviderProperties.ACCURACY_FINE).build())
+        manager.setTestProviderEnabled(GPS_PROVIDER, true)
+    }
+
+    /** Stuurt metingen tot het scherm dit toont. */
+    private fun measureAt(place: Coordinate, shown: String, accuracy: Float = 4f) = rule.waitUntil("Toont niet: $shown", 20_000) {
+        manager.setTestProviderLocation(GPS_PROVIDER, Location(GPS_PROVIDER).apply {
+            latitude = place.lat
+            longitude = place.lon
+            this.accuracy = accuracy
+            time = System.currentTimeMillis()
+            elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
+        })
+        Thread.sleep(100)
+        rule.onAllNodesWithContentDescription(shown).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    private fun tap(name: String) = rule.onNodeWithContentDescription(name).performClick()
+
+    private fun swipe(up: Boolean) {
+        rule.onRoot().performTouchInput { if (up) swipeUp(durationMillis = 150) else swipeDown(durationMillis = 150) }
+        rule.waitForIdle()
+    }
+
+    private fun scrollTo(text: String, up: Boolean) {
+        repeat(25) {
+            val node = rule.onAllNodes(hasText(text)).fetchSemanticsNodes().firstOrNull()
+            // Ruim in beeld, want aan de rand van het ronde scherm raak je de regel niet.
+            if (node != null && node.boundsInRoot.center.y / rule.activity.window.decorView.height in 0.2f..0.8f) return
+            rule.onRoot().performTouchInput {
+                if (up) swipeUp(height * 0.65f, height * 0.4f, 400) else swipeDown(height * 0.4f, height * 0.65f, 400)
+            }
+            rule.waitForIdle()
+        }
+        error("Niet gevonden: $text")
+    }
+
+    /** Komt na afloop bij de schermafbeeldingen van GitHub Actions. */
+    private fun shot(name: String) {
+        rule.waitForIdle()
+        val folder = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
+        val image = instrumentation.uiAutomation.takeScreenshot() ?: error("Geen schermafbeelding")
+        File(folder).mkdirs()
+        File(folder, "$name.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    companion object {
+        private val instrumentation = InstrumentationRegistry.getInstrumentation()
+
+        private fun shell(command: String) =
+            ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use { it.readBytes() }
+
+        /** Draait voordat de app opent. */
+        @BeforeClass @JvmStatic fun prepare() {
+            val app = instrumentation.targetContext
+            shell("cmd connectivity airplane-mode enable")
+            shell("appops set ${app.packageName} android:mock_location allow")
+            for (name in listOf("ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "POST_NOTIFICATIONS")) {
+                instrumentation.uiAutomation.grantRuntimePermission(app.packageName, "android.permission.$name")
+            }
+            // Verzonnen tas en handicap, dezelfde als bij de schermafbeeldingen van de iPhone-app.
+            val clubs = mapOf("D" to 200, "3w" to 180, "5h" to 160, "6i" to 140, "7i" to 130, "8i" to 120, "9i" to 110, "PW" to 95, "SW" to 70)
+            val phone = PhoneData(Player(handicap = 18.4), clubs, Bag.of(clubs.keys + "P"))
+            File(app.filesDir, "phone.json").writeText(Model.json.encodeToString(phone))
+        }
+    }
+}
