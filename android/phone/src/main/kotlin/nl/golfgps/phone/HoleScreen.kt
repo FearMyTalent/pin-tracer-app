@@ -598,52 +598,55 @@ private fun Notice(state: Display) {
 }
 
 @Composable
-private fun Distances(state: Display, hole: Hole) = Box(Modifier.fillMaxWidth().alpha(if (state.isStale) 0.4f else 1f)) {
+private fun Distances(state: Display, hole: Hole) = Column(Modifier.fillMaxWidth().alpha(if (state.isStale) 0.4f else 1f), horizontalAlignment = Alignment.CenterHorizontally) {
     val model = LocalModel.current
     val green = state.green
     val front = green?.front.orDash()
     val back = green?.back.orDash()
     val label = if (green == null) "Afstand onbekend" else "${state.title} ${state.toGo} meter, voor $front, achter $back"
-    Column(Modifier.align(Alignment.Center).clearAndSetSemantics { contentDescription = label }, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(state.title, color = Caption, style = Type.small)
-        val size = if (isSmallScreen()) 54 else 76
-        Text(state.toGo.orDash(), fontSize = size.sp, lineHeight = (size + 2).sp, fontWeight = FontWeight.Bold)
-        Text(buildAnnotatedString {
-            fun part(name: String, value: String) {
-                append("$name ")
-                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(value) }
-            }
-            part("Voor", front)
-            if (state.toFlag != null) part("  Midden", green?.middle.orDash())
-            part("  Achter", back)
-        }, style = Type.body.copy(fontSize = 16.sp))
-    }
-    val origin = state.origin
-    if (model.showsHazards && origin != null) Column(Modifier.align(Alignment.CenterStart), Arrangement.spacedBy(4.dp)) {
-        for (hazard in hazardsAhead(origin, hole)) {
-            val isWater = hazard.kind == HazardKind.WATER
-            val name = if (isWater) "Water" else "Bunker"
-            Row(
-                Modifier.clearAndSetSemantics { contentDescription = "$name, ${hazard.near} tot ${hazard.far} meter" },
-                Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(20.dp).clip(CircleShape).background(if (isWater) Blue else Gold), Alignment.Center) {
-                    Text(name.take(1), color = if (isWater) Color.White else Forest, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold)
+    Box(Modifier.fillMaxWidth()) {
+        Column(Modifier.align(Alignment.Center).clearAndSetSemantics { contentDescription = label }, horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(state.title, color = Caption, style = Type.small)
+            val size = if (isSmallScreen()) 54 else 76
+            Text(state.toGo.orDash(), fontSize = size.sp, lineHeight = (size + 2).sp, fontWeight = FontWeight.Bold)
+        }
+        val origin = state.origin
+        if (model.showsHazards && origin != null) Column(Modifier.align(Alignment.CenterStart), Arrangement.spacedBy(4.dp)) {
+            for (hazard in hazardsAhead(origin, hole)) {
+                val isWater = hazard.kind == HazardKind.WATER
+                val name = if (isWater) "Water" else "Bunker"
+                Row(
+                    Modifier.clearAndSetSemantics { contentDescription = "$name, ${hazard.near} tot ${hazard.far} meter" },
+                    Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(20.dp).clip(CircleShape).background(if (isWater) Blue else Gold), Alignment.Center) {
+                        Text(name.take(1), color = if (isWater) Color.White else Forest, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Text("${hazard.near}–${hazard.far}", style = Type.small, fontWeight = FontWeight.Bold)
                 }
-                Text("${hazard.near}–${hazard.far}", style = Type.small, fontWeight = FontWeight.Bold)
             }
         }
+        val club = state.advice?.club
+        if (club != null) Column(
+            Modifier.align(Alignment.CenterEnd).width(76.dp).clip(RoundedCornerShape(18.dp)).background(Gold).padding(vertical = 8.dp)
+                .clearAndSetSemantics { contentDescription = "Advies: ${club.name}, ${club.meters} meter" },
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text("Advies", style = Type.small)
+            Text(club.name, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold)
+            Text("${club.meters} m", style = Type.small)
+        }
     }
-    val club = state.advice?.club
-    if (club != null) Column(
-        Modifier.align(Alignment.CenterEnd).width(76.dp).clip(RoundedCornerShape(18.dp)).background(Gold).padding(vertical = 8.dp)
-            .clearAndSetSemantics { contentDescription = "Advies: ${club.name}, ${club.meters} meter" },
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text("Advies", style = Type.small)
-        Text(club.name, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold)
-        Text("${club.meters} m", style = Type.small)
-    }
+    // Onder het adviesvlak, want ernaast past hij niet op een smalle telefoon.
+    Text(buildAnnotatedString {
+        fun part(name: String, value: String) {
+            append("$name ")
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(value) }
+        }
+        part("Voor", front)
+        if (state.toFlag != null) part("  Midden", green?.middle.orDash())
+        part("  Achter", back)
+    }, Modifier.clearAndSetSemantics {}, style = Type.body.copy(fontSize = 16.sp))
 }
 
 @Composable
@@ -736,7 +739,8 @@ private fun StrokeCounter(round: Round, hole: Hole, seat: Int, isSimple: Boolean
         Column(Modifier.weight(1f)) {
             Text(if (seat == 0) "Slagen" else "Slagen ${round.names[seat]}", style = Type.title3, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (!isSimple && extra != null) {
-                Text("$extra extra${points?.let { ", ${pointsText(it)}" }.orEmpty()}", color = Caption, style = Type.small, maxLines = 2)
+                val gap = if (LocalConfiguration.current.screenWidthDp < 400) "\n" else ", "
+                Text("$extra extra${points?.let { gap + pointsText(it) }.orEmpty()}", color = Caption, style = Type.small, maxLines = 2)
             }
         }
         FlatButton(

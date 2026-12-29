@@ -104,6 +104,7 @@ fun HomeScreen() {
                 HomeTab.BAG -> Box(Modifier.statusBarsPadding()) { ClubList(scroll, isUnderBar = true) }
                 HomeTab.MORE -> More(scroll) { page = it }
             }
+            NavigationShade()
             HomeBar(tab, barIsSmall, Modifier.align(Alignment.BottomStart)) { if (barIsSmall) barIsSmall = false else tab = it }
         }
 
