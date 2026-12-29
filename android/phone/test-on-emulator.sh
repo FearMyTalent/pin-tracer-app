@@ -14,8 +14,11 @@ for name in setUpBagHandicapAndPins playARound useTheMap otherCoursesAndNextHole
   adb shell am force-stop $APP
 done
 
+# Nu met de gps van de nagebootste telefoon zelf, vlak bij de green van hole 6.
+while true; do adb emu geo fix 5.405653 51.495807 > /dev/null; sleep 1; done &
+trap "kill $!" EXIT
 adb shell am start -W -n $APP/nl.golfgps.phone.MainActivity
-sleep 6
+sleep 10
 adb exec-out screencap -p > shots/heropend.png
 adb shell uiautomator dump /sdcard/scherm.xml
 adb pull /sdcard/scherm.xml scherm.xml

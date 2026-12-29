@@ -14,6 +14,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
@@ -28,7 +29,6 @@ import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
-import androidx.compose.ui.test.swipeUp
 import androidx.test.platform.app.InstrumentationRegistry
 import nl.golfgps.core.Bag
 import nl.golfgps.core.Coordinate
@@ -66,6 +66,7 @@ class PlayTest {
     private val hole6 = Coordinate(51.495807, 5.405653)
     @Volatile private var place: Coordinate? = home
     @Volatile private var isRunning = true
+    private var sender: Thread? = null
 
     @Before fun prepare() {
         device.executeShellCommand("appops set ${context.packageName} android:mock_location allow").close()
@@ -74,7 +75,7 @@ class PlayTest {
         // De getallen: weinig stroom, nauwkeurig. De nieuwe schrijfwijze bestaat pas vanaf Android 12.
         manager.addTestProvider(LocationManager.GPS_PROVIDER, false, false, false, false, true, true, true, 1, 1)
         manager.setTestProviderEnabled(LocationManager.GPS_PROVIDER, true)
-        thread {
+        sender = thread {
             while (isRunning) {
                 place?.let { here ->
                     manager.setTestProviderLocation(LocationManager.GPS_PROVIDER, Location(LocationManager.GPS_PROVIDER).apply {
@@ -103,6 +104,8 @@ class PlayTest {
 
     @After fun stop() {
         isRunning = false
+        sender?.join()
+        context.getSystemService(LocationManager::class.java).removeTestProvider(LocationManager.GPS_PROVIDER)
     }
 
     private fun shown(text: String) = hasContentDescription(text, substring = true).or(hasText(text, substring = true))
@@ -182,7 +185,7 @@ class PlayTest {
         expect("Versie 0.9")
         shot("meer")
         button("Mijn handicap").performClick()
-        val handicap = find(hasContentDescription("Handicap"))
+        val handicap = find(hasContentDescription("Handicap").and(hasSetTextAction()))
         handicap.performTextInput("184")
         expect("Vul een getal in van 0 tot en met 54")
         handicap.performTextReplacement("18,4")
@@ -244,7 +247,7 @@ class PlayTest {
         expect("Baanhandicap")
         button("Medespeler toevoegen").performScrollTo().performClick()
         find(hasText("Bewaar")).assertIsNotEnabled()
-        find(hasContentDescription("Naam")).performTextInput("Jan")
+        find(hasContentDescription("Naam").and(hasSetTextAction())).performTextInput("Jan")
         find(hasText("Bewaar")).assertIsEnabled()
         shot("medespeler")
         tap("Bewaar")
@@ -290,7 +293,7 @@ class PlayTest {
         tap("Slag erbij")
 
         choose("Notitie")
-        find(hasContentDescription("Notitie")).performTextInput("Links houden")
+        find(hasContentDescription("Notitie").and(hasSetTextAction())).performTextInput("Links houden")
         tap("Bewaar")
         expect("Links houden")
         expect("Wind 7 m/s")
@@ -356,11 +359,11 @@ class PlayTest {
         map.performTouchInput { click(percentOffset(0.4f, 0.45f)) }
         expect("verwijder de meting")
         tap("Clublijst uitklappen")
-        button("8i, 120 meter").performClick()
+        button("8i, 120 meter").performScrollTo().performClick()
         shot("meten")
         map.performTouchInput { click(percentOffset(0.4f, 0.45f)) }
         gone("verwijder de meting")
-        button("Clubs: vul in").performClick()
+        button("Clubs: vul in").performScrollTo().performClick()
         expect("van 14 clubs")
         tap("Sluit")
 
@@ -446,7 +449,7 @@ class PlayTest {
         find(hasContentDescription("Vorige hole")).assertIsNotEnabled()
         find(hasContentDescription("Slag erbij")).performTouchInput { swipeRight() }
         assertEquals(10, model.round?.hole)
-        map.performTouchInput { swipeUp() }
+        map.performTouchInput { swipe(percentOffset(0.4f, 0.7f), percentOffset(0.4f, 0.4f)) }
         assertFalse(model.following)
     }
 

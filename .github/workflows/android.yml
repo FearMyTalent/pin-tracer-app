@@ -90,7 +90,17 @@ jobs:
         if: always()
         working-directory: android
         run: |
-          for f in shots/*.png; do
-            magick "$f" -resize 'x1000>' -quality 60 klein.jpg || convert "$f" -resize 'x1000>' -quality 60 klein.jpg
-            base64 -w 8000 klein.jpg | sed "s/^/SHOT $(basename "$f" .png) /"
-          done
+          pip install --quiet --break-system-packages pillow
+          python3 - <<'EOF'
+          import base64, glob, io, os
+          from PIL import Image
+          for name in sorted(glob.glob("shots/*.png")):
+              picture = Image.open(name).convert("RGB")
+              picture.thumbnail((1000, 1000))
+              data = io.BytesIO()
+              picture.save(data, "JPEG", quality=60)
+              text = base64.b64encode(data.getvalue()).decode()
+              # In stukken: het log laat heel lange regels weg.
+              for start in range(0, len(text), 8000):
+                  print("SHOT", os.path.basename(name)[:-4], text[start:start + 8000])
+          EOF
