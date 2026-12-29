@@ -297,8 +297,9 @@ struct HoleScreen: View {
     }
 
     /// Een kleur per graad, gelijk aan tools/fetch_slopes.py.
-    private static let slopeColors = [0x2F6B52, 0x8FA574, 0xE9CB80, 0xC98B3C, 0x9C4A22].map { hex in
-        Color(red: Double(hex >> 16) / 255, green: Double(hex >> 8 & 255) / 255, blue: Double(hex & 255) / 255)
+    private static let slopeColors: [Color] = [0x2F6B52, 0x8FA574, 0xE9CB80, 0xC98B3C, 0x9C4A22].map { (hex: Int) -> Color in
+        let red = Double(hex >> 16), green = Double((hex >> 8) & 255), blue = Double(hex & 255)
+        return Color(red: red / 255, green: green / 255, blue: blue / 255)
     }
 
     private var slopeLegend: some View {
