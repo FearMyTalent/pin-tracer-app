@@ -112,6 +112,8 @@ struct HoleScreen: View {
                 }
             }
             .padding(.horizontal, isSimple ? 10 : 0)
+            // Het paneel gaat voor op de kaart. Anders krijgt het de helft van het scherm en krimpt de tekst.
+            .layoutPriority(1)
         }
         .foregroundStyle(Color.cream)
         .background { ForestBackground() }

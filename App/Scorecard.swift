@@ -119,6 +119,7 @@ struct Scorecard: View {
                 .creamRows()
             }
         }
+        .listSectionSpacing(14)
     }
 
     private func stableford(_ hole: Hole) -> [String] {
