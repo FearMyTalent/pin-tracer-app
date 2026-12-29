@@ -44,7 +44,7 @@ struct Scorecard: View {
                 VStack(spacing: 16) {
                     HStack {
                         total("Slagen", round.strokes.isEmpty ? "–" : "\(score.strokes)")
-                        total("Tegenover par", round.strokes.isEmpty ? "–" : score.toParText)
+                        total("T.o.v. par", round.strokes.isEmpty ? "–" : score.toParText)
                         if hasPoints { total("Punten", points.map { "\($0)" } ?? "–") }
                         total("Holes", "\(round.strokes.count)")
                     }

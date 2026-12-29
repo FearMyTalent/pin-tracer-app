@@ -196,6 +196,8 @@ final class RoundUITests: XCTestCase {
         // Terug op het beginscherm, met de ronde in de lijst.
         expect(app.staticTexts["Eerdere rondes"])
         XCTAssertFalse(button("Verder op hole").exists)
+        app.swipeUp()
+        expect(button("holes, tee blauw, 12 punten"))
         try shot("bewaard")
     }
 }
