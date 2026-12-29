@@ -55,7 +55,7 @@ final class RoundUITests: XCTestCase {
         try shot("bontebij")
         app.navigationBars.buttons.firstMatch.tap()
 
-        // 18 holes, beginnend op hole 10. Zonder slagen wordt deze ronde niet bewaard.
+        // 18 holes, beginnend op hole 10.
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow While Using App"]
         tap(button("The Duke, 18"))
         for _ in 0..<3 where !button("Start op hole 10").exists { app.swipeUp() }
@@ -67,7 +67,20 @@ final class RoundUITests: XCTestCase {
         expect(app.staticTexts["Hole 1"])
         XCTAssertTrue(app.buttons["Volgende hole"].isEnabled)
         try shot("vanaf10")
+
+        // Een lopende ronde verwijderen: eerst annuleren, dan echt. Hij mag niet bij de eerdere rondes komen.
+        tap(app.buttons["Slag erbij"])
         tap(app.buttons["Naar het beginscherm"])
+        for answer in ["Annuleer", "Verwijder"] {
+            expect(button("Verder op hole 1"))
+            button("Verder op hole 1").swipeLeft()
+            tap(app.buttons["Verwijder"].firstMatch)
+            try shot("verwijderen")
+            tap(app.alerts.buttons[answer])
+        }
+        XCTAssertTrue(button("Verder op hole 1").waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Eerdere rondes"].exists)
+        try shot("verwijderd")
 
         // Baan, tee, 18 holes.
         tap(button("Best Golf, 18"))

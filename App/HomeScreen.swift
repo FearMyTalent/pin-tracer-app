@@ -4,6 +4,7 @@ import SwiftUI
 struct HomeScreen: View {
     @Environment(AppModel.self) private var model
     @State private var chosen: String?
+    @State private var asksToDiscard = false
 
     var body: some View {
         NavigationStack {
@@ -29,6 +30,16 @@ struct HomeScreen: View {
                                 Image(systemName: "play.fill").font(.title2)
                             }
                             .padding(.vertical, 6)
+                        }
+                        .swipeActions(allowsFullSwipe: false) {
+                            // Geen rol `destructive`: dan verdwijnt de regel al voordat de speler het bevestigt.
+                            Button("Verwijder") { asksToDiscard = true }.tint(.red)
+                        }
+                        .alert("Ronde verwijderen?", isPresented: $asksToDiscard) {
+                            Button("Annuleer", role: .cancel) {}
+                            Button("Verwijder", role: .destructive) { model.discard() }
+                        } message: {
+                            Text("Deze ronde en je slagen worden niet bewaard.")
                         }
                     } header: {
                         SectionTitle("Lopende ronde")

@@ -104,7 +104,7 @@ struct HoleScreen: View {
             hazards: model.course.hazards.filter { $0.kind == .water ? showsWater : showsBunkers }, showsLines: showsLines,
             position: state.origin, isStale: state.isStale, target: model.target,
             club: showsClubs ? model.clubs.first { $0.name == model.club } : nil, closeUp: model.closeUp,
-            isLocked: model.spot != nil, showsDot: model.spot != nil || model.reading == .away, following: $model.following,
+            isLocked: model.spot != nil, hasDot: model.spot == nil && model.reading != .away, following: $model.following,
             onTap: { model.target = $0 }, onDoubleTap: { model.lock(at: $0) }
         )
         .ignoresSafeArea(edges: .top)
@@ -125,7 +125,7 @@ struct HoleScreen: View {
                     if showsClubs {
                         VStack(spacing: 6) {
                             Button { withAnimation { opensClubs.toggle() } } label: {
-                                Image("club").resizable().scaledToFit().frame(width: 28, height: 28)
+                                Image("club").resizable().scaledToFit().frame(width: 36, height: 36)
                                     .foregroundStyle(opensClubs ? Color.forest : Color.cream)
                                     .frame(width: 54, height: 48)
                                     .background(opensClubs ? Color.cream : Color.overPhoto, in: .rect(cornerRadius: 12))
@@ -322,7 +322,7 @@ struct HoleScreen: View {
                 step("chevron.right", "Volgende hole", enabled: round.canGoForward) { $0.forward() }
             } else {
                 let next = model.course.label(round.loop.other)
-                Button("Verder met \(next.prefix(1).lowercased() + next.dropFirst())") { model.show { $0?.continueWithOtherLoop() } }
+                Button(model.course.isPlayedTwice ? "Nog een keer rond" : "Verder met \(next.prefix(1).lowercased() + next.dropFirst())") { model.show { $0?.continueWithOtherLoop() } }
                     .font(.subheadline.bold())
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)

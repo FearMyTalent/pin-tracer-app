@@ -17,8 +17,8 @@ struct HoleMap: UIViewRepresentable {
     let closeUp: Bool
     /// De speler heeft zijn plek zelf aangewezen: verberg de GPS-stip.
     let isLocked: Bool
-    /// Een eigen stip bij het pijltje, want op die plek staat geen GPS-stip.
-    let showsDot: Bool
+    /// De GPS-stip staat op `position`, dus het pijltje moet ernaast.
+    let hasDot: Bool
     @Binding var following: Bool
     let onTap: (Coordinate?) -> Void
     let onDoubleTap: (Coordinate) -> Void
@@ -178,8 +178,8 @@ struct HoleMap: UIViewRepresentable {
             if map.showsUserLocation == shown.isLocked { map.showsUserLocation = !shown.isLocked }
             // Op de green is er geen speelrichting meer.
             guard let place = shown.position, !contains(shown.hole.green, place) else { return map.removeAnnotation(aim) }
-            if hasDot != shown.showsDot {
-                hasDot = shown.showsDot
+            if hasDot != shown.hasDot {
+                hasDot = shown.hasDot
                 map.removeAnnotation(aim)
             }
             direction = playDirection(from: place, hole: shown.hole)
@@ -198,23 +198,21 @@ struct HoleMap: UIViewRepresentable {
         private func aimView(_ map: MKMapView) -> MKAnnotationView {
             let view = MKAnnotationView(annotation: aim, reuseIdentifier: nil)
             let size = CGSize(width: 84, height: 84), hasDot = hasDot
-            // De punt wijst omhoog; `turnAim` draait het geheel om het midden.
+            // De punt wijst omhoog; `turnAim` draait het geheel om het midden. Naast de GPS-stip, of zonder die stip precies op de plek.
+            let top: CGFloat = hasDot ? 14 : 35.5
             let picture = UIImageView(image: UIGraphicsImageRenderer(size: size).image { _ in
                 let arrow = UIBezierPath()
-                arrow.move(to: CGPoint(x: 42, y: 4))
-                arrow.addLine(to: CGPoint(x: 53, y: 25))
-                arrow.addLine(to: CGPoint(x: 42, y: 19))
-                arrow.addLine(to: CGPoint(x: 31, y: 25))
+                arrow.move(to: CGPoint(x: 42, y: top))
+                arrow.addLine(to: CGPoint(x: 48, y: top + 13))
+                arrow.addLine(to: CGPoint(x: 42, y: top + 9))
+                arrow.addLine(to: CGPoint(x: 36, y: top + 13))
                 arrow.close()
                 arrow.lineJoinStyle = .round
-                let shapes = hasDot ? [arrow, UIBezierPath(ovalIn: CGRect(x: 34, y: 34, width: 16, height: 16))] : [arrow]
-                for shape in shapes {
-                    shape.lineWidth = 4
-                    UIColor(.forest).setStroke()
-                    shape.stroke()
-                    UIColor(.cream).setFill()
-                    shape.fill()
-                }
+                arrow.lineWidth = 2.5
+                UIColor(.forest).setStroke()
+                arrow.stroke()
+                UIColor(.photoGold).setFill()
+                arrow.fill()
             })
             picture.transform = CGAffineTransform(rotationAngle: (direction - map.camera.heading) * .pi / 180)
             view.frame.size = size

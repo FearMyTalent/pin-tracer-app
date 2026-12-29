@@ -99,6 +99,11 @@ final class AppModel {
     /// Bewaart de ronde bij de eerdere rondes. Zonder slagen valt er niets te bewaren.
     func finish() {
         if let round, !round.strokes.isEmpty { history.insert(round, at: 0) }
+        discard()
+    }
+
+    /// Gooit de lopende ronde weg, ook de slagen.
+    func discard() {
         show { $0 = nil }
         isPlaying = false
     }
@@ -186,6 +191,7 @@ extension Tee {
 extension Course {
     func label(_ loop: Loop) -> String {
         if id == "best-golf" { return loop == .a ? "Lus A" : "Lus B" }
+        if isPlayedTwice { return loop == .a ? "Eerste keer rond" : "Tweede keer rond" }
         return loop == .a ? "Eerste 9" : "Tweede 9"
     }
 

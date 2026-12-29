@@ -20,7 +20,7 @@ jobs:
         run: |
           xcodebuild -project PinTracer.xcodeproj -scheme PinTracer -configuration Release \
             -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
-            CURRENT_PROJECT_VERSION=${{ github.run_number }} build
+            CURRENT_PROJECT_VERSION=$((100 + ${{ github.run_number }})) build  # hoger dan de bouwnummers van het vorige project
           mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/PinTracer.app Payload/
           zip -qr PinTracer.ipa Payload
