@@ -23,9 +23,3 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
       - run: ./gradlew :core:test
-      - name: Versies bij Google
-        run: |
-          for a in com/android/tools/build/gradle androidx/compose/compose-bom androidx/activity/activity-compose androidx/wear/compose/compose-material3 androidx/wear/compose/compose-foundation com/google/android/gms/play-services-wearable androidx/test/ext/junit androidx/test/uiautomator/uiautomator androidx/test/runner; do
-            echo "$a: $(curl -s https://dl.google.com/dl/android/maven2/$a/maven-metadata.xml | grep -oP '(?<=<version>)[^<]*' | grep -viE 'alpha|beta|rc' | tail -4 | tr '\n' ' ')"
-          done
-          ls $ANDROID_HOME/platforms $ANDROID_HOME/build-tools
