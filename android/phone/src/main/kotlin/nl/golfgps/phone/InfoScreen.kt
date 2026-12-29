@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 private fun Toggle(title: String, isOn: Boolean, isEnabled: Boolean = true, onChange: (Boolean) -> Unit) = Row(
-    Modifier.fillMaxWidth().alpha(if (isEnabled) 1f else 0.4f).toggleable(isOn, isEnabled, Role.Switch, onChange)
+    Modifier.fillMaxWidth().alpha(if (isEnabled) 1f else 0.4f).toggleable(isOn, isEnabled, Role.Switch) { onChange(it) }
         .heightIn(min = 56.dp).padding(horizontal = 16.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
