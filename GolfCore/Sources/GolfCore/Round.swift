@@ -97,7 +97,12 @@ public struct Round: Codable, Equatable, Sendable {
     public mutating func removeStroke(for seat: Int = 0) { change(seat, by: -1) }
 
     private mutating func change(_ seat: Int, by step: Int) {
-        let count = (round(of: seat).strokes[hole] ?? 0) + step, new = count > 0 ? count : nil
+        setStrokes((round(of: seat).strokes[hole] ?? 0) + step, for: seat)
+    }
+
+    /// Slagen op deze hole. Nul of minder: nog niet gespeeld.
+    public mutating func setStrokes(_ count: Int, for seat: Int = 0) {
+        let new = count > 0 ? count : nil
         if seat == 0 { strokes[hole] = new } else { mates?[seat - 1].strokes[hole] = new }
     }
 

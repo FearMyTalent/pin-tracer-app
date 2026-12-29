@@ -24,84 +24,121 @@ struct HoleScreen: View {
     @State private var seat = 0
     @State private var editsNote = false
     @State private var draft = ""
+    /// De lijst met alle holes staat open, links van dit scherm.
+    @State private var opensHoles = false
+    /// Telt de tikken op plus, zodat de knop alleen dan veert.
+    @State private var plusTaps = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let round: Round
 
     private var isSimple: Bool { showsSimple && !opensMap }
+    private var slide: Animation? { reduceMotion ? nil : .snappy(duration: 0.3) }
 
     var body: some View {
         if let hole = model.hole, let tee = hole.tees[round.tee] {
-            let wind = showsWind && showsClubs ? model.weather.wind(on: model.course, now: model.now) : nil
-            let state = Display(model: model, hole: hole, tee: tee, wind: wind), advice = showsClubs ? state.advice : nil
-            VStack(spacing: 0) {
-                if isSimple {
-                    simpleHeader(hole)
-                    bigNumber(state)
-                } else {
-                    map(hole, tee, state, advice)
-                        .overlay(alignment: .top) { header(hole) }
-                        .padding(.bottom, -HoleMap.panelOverlap)
-                        // Een kaart die net opengaat, heeft nog geen beeld van de hole.
-                        .onAppear { model.following = true }
+            // Alleen opzij schuiven: de kaart houdt zijn maat en hoeft niet opnieuw te tekenen.
+            screen(hole, tee)
+                .accessibilityHidden(opensHoles)
+                .overlay {
+                    if opensHoles {
+                        Color.black.opacity(0.35).ignoresSafeArea()
+                            .onTapGesture { closeHoles() }
+                            .gesture(DragGesture(minimumDistance: 20).onEnded { _ in closeHoles() })
+                            .accessibilityElement()
+                            .accessibilityLabel("Sluit de lijst")
+                            .accessibilityAddTraits(.isButton)
+                    }
                 }
-                VStack(spacing: 10) {
-                    if model.asksForNextHole, let next = round.nextHole { nextHoleBar(next) }
-                    if isSimple {
-                        mapButton
-                    } else {
-                        if !model.note.isEmpty { noteLine }
-                        distances(state, hole, advice?.club)
-                        // Ook zonder actuele plek: als de regel verdwijnt, verspringt de kaart.
-                        if let wind {
-                            windLine(wind, playDirection(from: state.origin ?? tee, hole: hole), state.toGo)
-                                .compositingGroup()
-                                .opacity(state.isStale ? 0.4 : 1)
+                .offset(x: opensHoles ? HoleDrawer.width : 0)
+                .background(alignment: .leading) {
+                    if opensHoles {
+                        HoleDrawer(round: round) { number in
+                            closeHoles()
+                            if number != round.hole { model.show { $0?.select(hole: number) } }
                         }
                     }
-                    if !round.partners.isEmpty { seatPicker }
-                    strokeCounter(hole)
-                    navigation
                 }
-                .padding(.horizontal, isSimple ? 12 : 16)
-                .padding(.top, isSimple ? 12 : 14)
-                .padding(.bottom, isSimple ? 8 : 0)
-                .onCream()
-                .background {
-                    if isSimple {
-                        RoundedRectangle(cornerRadius: 28).fill(Color.cream)
-                    } else {
-                        UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28).fill(Color.cream).ignoresSafeArea()
+                .symbolEffectsRemoved(reduceMotion)
+        }
+    }
+
+    private func closeHoles() { withAnimation(slide) { opensHoles = false } }
+
+    private func screen(_ hole: Hole, _ tee: Coordinate) -> some View {
+        let wind = showsWind && showsClubs ? model.weather.wind(on: model.course, now: model.now) : nil
+        let state = Display(model: model, hole: hole, tee: tee, wind: wind), advice = showsClubs ? state.advice : nil
+        return VStack(spacing: 0) {
+            if isSimple {
+                simpleHeader(hole)
+                bigNumber(state)
+            } else {
+                map(hole, tee, state, advice)
+                    .overlay(alignment: .top) { header(hole) }
+                    .padding(.bottom, -HoleMap.panelOverlap)
+                    // Een kaart die net opengaat, heeft nog geen beeld van de hole.
+                    .onAppear { model.following = true }
+            }
+            VStack(spacing: 10) {
+                if model.asksForNextHole, let next = round.nextHole { nextHoleBar(next) }
+                if isSimple {
+                    mapButton
+                } else {
+                    if !model.note.isEmpty { noteLine }
+                    distances(state, hole, advice?.club)
+                    // Ook zonder actuele plek: als de regel verdwijnt, verspringt de kaart.
+                    if let wind {
+                        windLine(wind, playDirection(from: state.origin ?? tee, hole: hole), state.toGo)
+                            .compositingGroup()
+                            .opacity(state.isStale ? 0.4 : 1)
                     }
                 }
-                .padding(.horizontal, isSimple ? 10 : 0)
+                if !round.partners.isEmpty { seatPicker }
+                strokeCounter(hole)
+                navigation
             }
-            .foregroundStyle(Color.cream)
-            .background { ForestBackground() }
-            // Groter past niet naast elkaar; de belangrijkste getallen zijn al groot.
-            .dynamicTypeSize(...DynamicTypeSize.xLarge)
-            .onChange(of: round.hole) {
-                opensMap = false
-                opensClubs = false
-                seat = 0
-            }
-            .task(id: round.course) {
-                while !Task.isCancelled {
-                    if showsWind && showsClubs { await model.weather.refresh(for: model.course) }
-                    try? await Task.sleep(for: .seconds(10))
+            .padding(.horizontal, isSimple ? 12 : 16)
+            .padding(.top, isSimple ? 12 : 14)
+            .padding(.bottom, isSimple ? 8 : 0)
+            .modifier(HoleSwipe(canGoBack: round.canGoBack, canGoForward: round.canGoForward) { forward in
+                if forward { model.show { $0?.forward() } } else { model.show { $0?.back() } }
+            })
+            .onCream()
+            .background {
+                if isSimple {
+                    RoundedRectangle(cornerRadius: 28).fill(Color.cream)
+                } else {
+                    UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28).fill(Color.cream).ignoresSafeArea()
                 }
             }
-            .alert("Notitie bij hole \(hole.number)", isPresented: $editsNote) {
-                TextField("Bijvoorbeeld: links houden", text: $draft)
-                Button("Annuleer", role: .cancel) {}
-                Button("Bewaar") { model.note = draft }
+            .padding(.horizontal, isSimple ? 10 : 0)
+        }
+        .foregroundStyle(Color.cream)
+        .background { ForestBackground() }
+        // Groter past niet naast elkaar; de belangrijkste getallen zijn al groot.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .onChange(of: round.hole) {
+            opensMap = false
+            opensClubs = false
+            seat = 0
+        }
+        .task(id: round.course) {
+            while !Task.isCancelled {
+                if showsWind && showsClubs { await model.weather.refresh(for: model.course) }
+                try? await Task.sleep(for: .seconds(10))
             }
-            .onChange(of: showsSimple) { opensMap = false }
-            .sheet(isPresented: $showsInfo) { InfoScreen() }
-            .sheet(isPresented: $showsCard) { CardSheet(round: round) }
-            .sheet(isPresented: $editsClubs) {
-                NavigationStack {
-                    ClubList().toolbar {
-                        ToolbarItem(placement: .cancellationAction) { Button("Sluit") { editsClubs = false } }
-                    }
+        }
+        .alert("Notitie bij hole \(hole.number)", isPresented: $editsNote) {
+            TextField("Bijvoorbeeld: links houden", text: $draft)
+            Button("Annuleer", role: .cancel) {}
+            Button("Bewaar") { model.note = draft }
+        }
+        .onChange(of: showsSimple) { opensMap = false }
+        .sheet(isPresented: $showsInfo) { InfoScreen() }
+        .sheet(isPresented: $showsCard) { CardSheet(round: round) }
+        .sheet(isPresented: $editsClubs) {
+            NavigationStack {
+                ClubList().toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Sluit") { editsClubs = false } }
                 }
             }
         }
@@ -178,8 +215,7 @@ struct HoleScreen: View {
     }
 
     private func header(_ hole: Hole) -> some View {
-        HStack {
-            homeButton
+        Button { withAnimation(slide) { opensHoles = true } } label: {
             HStack(spacing: 12) {
                 holeBadge(hole)
                 VStack(alignment: .leading, spacing: 0) {
@@ -193,15 +229,32 @@ struct HoleScreen: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 Spacer(minLength: 0)
-                Button { editNote() } label: { Image(systemName: "square.and.pencil").font(.title3.bold()).frame(width: 44, height: 48) }
-                    .accessibilityLabel("Notitie")
+                Image(systemName: "list.number").font(.title3.bold()).frame(width: 40, height: 48).accessibilityHidden(true)
             }
             .padding(.horizontal, 8)
             .frame(height: 56)
             .background(Color.overPhoto, in: .rect(cornerRadius: 18))
-            infoButton
         }
+        .accessibilityHint("Toont alle holes")
         .padding(.horizontal, 10)
+    }
+
+    /// Alles wat je niet bij elke slag nodig hebt.
+    private var moreMenu: some View {
+        Menu {
+            Button("Beginscherm", systemImage: "house") { model.isPlaying = false }
+            Button("Scorekaart", systemImage: "list.clipboard") { showsCard = true }
+            Button("Notitie", systemImage: "square.and.pencil") { editNote() }
+            Button("GPS opnieuw", systemImage: "arrow.clockwise") { model.resetGPS() }
+            Button("Instellingen", systemImage: "gearshape") { showsInfo = true }
+        } label: {
+            Image(systemName: "ellipsis").font(.title3.bold())
+                .foregroundStyle(Color.forest)
+                .frame(width: 48, height: 48)
+                .background(Color.photoGold, in: .circle)
+        }
+        .menuOrder(.fixed)
+        .accessibilityLabel("Meer")
     }
 
     private func roundIcon(_ symbol: String) -> some View {
@@ -277,9 +330,6 @@ struct HoleScreen: View {
                         Button { model.following = true } label: { roundIcon("location.fill") }
                             .accessibilityLabel("Terug naar de hole")
                     }
-                    Button { model.resetGPS() } label: { pill("GPS", "arrow.clockwise") }
-                        .accessibilityLabel("GPS opnieuw")
-                        .accessibilityHint("Zoekt je plek opnieuw")
                     Button {
                         model.closeUp.toggle()
                         model.following = true
@@ -288,6 +338,7 @@ struct HoleScreen: View {
                             model.closeUp ? "Hele hole" : "Green",
                             model.closeUp ? "arrow.down.right.and.arrow.up.left" : "flag.fill")
                     }
+                    moreMenu
                 }
             }
             .padding(.horizontal, 10)
@@ -366,7 +417,11 @@ struct HoleScreen: View {
 
     private func noticeBar(_ text: String, _ state: Display) -> some View {
         HStack {
-            if model.spot != nil { Image(systemName: "lock.fill") }
+            if model.spot != nil {
+                Image(systemName: "lock.fill")
+            } else if model.location.isRestarting {
+                Image(systemName: "arrow.clockwise").symbolEffect(.rotate, options: .nonRepeating, isActive: true)
+            }
             Text(text)
             if model.spot != nil {
                 Button("Losmaken") { model.unlock() }.bold().underline().frame(minHeight: 44)
@@ -537,9 +592,21 @@ struct HoleScreen: View {
             Text(strokes.map { "\($0)" } ?? "–")
                 .font(.system(size: 36, weight: .bold))
                 .monospacedDigit()
+                .contentTransition(.numericText(value: Double(strokes ?? 0)))
+                .animation(slide, value: strokes)
                 .frame(minWidth: 60)
                 .accessibilityLabel("Slagen: \(strokes ?? 0)")
-            counterButton("plus", "Slag erbij") { model.round?.addStroke(for: seat) }
+            counterButton("plus", "Slag erbij") {
+                model.round?.addStroke(for: seat)
+                plusTaps += 1
+            }
+            .contentShape(.contextMenuPreview, .rect(cornerRadius: 16))
+            .contextMenu {
+                Button("Par (\(hole.par) slagen)", systemImage: "flag.fill") { model.round?.setStrokes(hole.par, for: seat) }
+                Button("Slag met strafslag (+2)", systemImage: "exclamationmark.triangle") {
+                    model.round?.setStrokes((strokes ?? 0) + 2, for: seat)
+                }
+            }
         }
         .padding(.leading)
         .padding([.vertical, .trailing], 8)
@@ -549,6 +616,7 @@ struct HoleScreen: View {
     private func counterButton(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
+                .symbolEffect(.bounce, value: symbol == "plus" ? plusTaps : 0)
                 .font(.title.bold())
                 .foregroundStyle(Color.forest)
                 .frame(width: 76, height: 54)
@@ -560,17 +628,10 @@ struct HoleScreen: View {
     private var navigation: some View {
         HStack {
             step("chevron.left", "Vorige hole", enabled: round.canGoBack) { $0.back() }
-            Menu("Hole \(round.hole)") {
-                ForEach([Loop.b, .a], id: \.self) { loop in
-                    Section(model.course.label(loop)) {
-                        ForEach(loop.holes, id: \.self) { number in
-                            Button("Hole \(number)") { model.show { $0?.select(hole: number) } }
-                        }
-                    }
-                }
-            }
-            .font(.title3.bold())
-            .frame(minHeight: 48)
+            Button("Hole \(round.hole)") { withAnimation(slide) { opensHoles = true } }
+                .font(.title3.bold())
+                .frame(minHeight: 48)
+                .accessibilityHint("Toont alle holes")
             if round.canGoForward || round.isFull {
                 step("chevron.right", "Volgende hole", enabled: round.canGoForward) { $0.forward() }
             } else {
@@ -603,6 +664,94 @@ struct HoleScreen: View {
         }
         .disabled(!enabled)
         .accessibilityLabel(label)
+    }
+}
+
+/// Vegen over het paneel gaat naar de vorige of volgende hole. Een eigen modifier, zodat het vegen de kaart niet laat bijwerken.
+private struct HoleSwipe: ViewModifier {
+    let canGoBack: Bool
+    let canGoForward: Bool
+    let go: (_ forward: Bool) -> Void
+    @GestureState(resetTransaction: Transaction(animation: .snappy(duration: 0.3))) private var pull: CGFloat = 0
+    /// Telt de geslaagde vegen: elke keer schuift het nieuwe paneel naar binnen.
+    @State private var arrivals = 0
+    @State private var side: CGFloat = 1
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .contentShape(.rect)
+            .offset(x: pull)
+            .keyframeAnimator(initialValue: CGFloat(0), trigger: arrivals) { view, x in
+                view.offset(x: x)
+            } keyframes: { _ in
+                MoveKeyframe(reduceMotion ? 0 : side * 400)
+                CubicKeyframe(0, duration: 0.25)
+            }
+            .sensoryFeedback(.impact, trigger: arrivals)
+            // Gaat voor op de knoppen: een veeg die op de plus begint, telt geen slag.
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 20)
+                    .updating($pull) { value, pull, _ in
+                        let x = value.translation.width
+                        guard abs(x) > abs(value.translation.height) else { return pull = 0 }
+                        // Aan het eind van de ronde geeft het paneel nog maar een beetje mee.
+                        pull = (x < 0 ? canGoForward : canGoBack) ? x : x / 6
+                    }
+                    .onEnded { value in
+                        let x = value.predictedEndTranslation.width, forward = x < 0
+                        guard abs(x) > 120, abs(x) > abs(value.predictedEndTranslation.height), forward ? canGoForward : canGoBack else { return }
+                        side = forward ? 1 : -1
+                        go(forward)
+                        arrivals += 1
+                    })
+    }
+}
+
+/// Alle holes met je eigen slagen. Tik op een hole om erheen te gaan.
+private struct HoleDrawer: View {
+    static let width: CGFloat = 290
+    @Environment(AppModel.self) private var model
+    let round: Round
+    let onSelect: (Int) -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                ForEach([Loop.a, .b], id: \.self) { loop in
+                    SectionTitle(model.course.label(loop)).padding(.top, 12)
+                    ForEach(loop.holes, id: \.self) { row(model.course.holes[$0 - 1]) }
+                }
+            }
+            .padding(.horizontal, 14)
+        }
+        .defaultScrollAnchor(round.loop == .a ? .top : .bottom)
+        .foregroundStyle(Color.cream)
+        .frame(width: Self.width)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background { ForestBackground() }
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+    }
+
+    private func row(_ hole: Hole) -> some View {
+        let isCurrent = hole.number == round.hole, strokes = round.strokes[hole.number]
+        return Button { onSelect(hole.number) } label: {
+            HStack(spacing: 14) {
+                Text("\(hole.number)").font(.title3.bold()).frame(width: 32, alignment: .leading)
+                Text("Par \(hole.par)").font(.subheadline.weight(.medium))
+                Spacer()
+                Text(strokes.map { "\($0)" } ?? "–").font(.title3.bold())
+            }
+            .monospacedDigit()
+            .foregroundStyle(isCurrent ? Color.forest : Color.cream)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 44)
+            .background(isCurrent ? Color.gold : .clear, in: .rect(cornerRadius: 12))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Hole \(hole.number), par \(hole.par)\(strokes.map { ", \($0) slagen" } ?? "")")
+        .accessibilityAddTraits(isCurrent ? .isSelected : [])
     }
 }
 
@@ -681,7 +830,7 @@ private struct CardSheet: View {
                 Button("Annuleer", role: .cancel) {}
                 Button(round.playedHoles.isEmpty ? "Stoppen" : "Afsluiten") { model.finish() }
             } message: {
-                Text(round.playedHoles.isEmpty ? "Je hebt nog geen slagen ingevuld." : "Je score wordt bewaard bij Eerdere rondes.")
+                Text(round.playedHoles.isEmpty ? "Je hebt nog geen slagen ingevuld." : "Je score wordt bewaard bij Rondes.")
             }
         }
     }

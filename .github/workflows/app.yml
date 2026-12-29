@@ -4,6 +4,8 @@ on:
     inputs:
       mac:  # macos-26-intel is langzamer, maar soms wel vrij
         default: macos-26
+      vergelijk:  # commit van een vorige versie: meet de snelheid van beide op dezelfde Mac
+        default: ""
 permissions:
   contents: read
 jobs:
@@ -101,7 +103,7 @@ jobs:
           done &
           trap "kill $!" EXIT
           xcodebuild -project PinTracer.xcodeproj -scheme PinTracer -configuration Debug \
-            -destination "id=$UDID" -derivedDataPath build test
+            -destination "id=$UDID" -derivedDataPath build -skip-testing:PinTracerUITests/SpeedTests test
       - name: Beelden van de tiktest
         if: always()
         run: for f in /tmp/pintracer-*.png; do cp "$f" "screenshots/tik$(basename "$f" .png | cut -d- -f2).png"; done
@@ -120,4 +122,27 @@ jobs:
             # In stukken: het log laat heel lange regels weg.
             base64 -i klein.jpg | tr -d '\n' | fold -w 8000 | sed "s/^/SHOT $(basename "$f" .png) /"
             echo
+          done
+      - name: Snelheid vergelijken met de vorige versie
+        if: inputs.vergelijk != ''
+        env:
+          VERGELIJK: ${{ inputs.vergelijk }}
+        run: |
+          git fetch --depth 1 origin "$VERGELIJK"
+          git worktree add ../oud FETCH_HEAD
+          cp UITests/SpeedTests.swift ../oud/UITests/
+          (cd ../oud && xcodegen)
+          xcrun simctl privacy "$UDID" grant location nl.golfgps.app
+          while true; do
+            for lon in 5.4056530 5.4056531; do xcrun simctl location "$UDID" set 51.495807,$lon; sleep 2; done
+          done &
+          trap "kill $!" EXIT
+          speed() {  # map, opdracht
+            xcodebuild -project "$1/PinTracer.xcodeproj" -scheme PinTracer -configuration Debug \
+              -destination "id=$UDID" -derivedDataPath "$1/build" -only-testing:PinTracerUITests/SpeedTests "$2"
+          }
+          for map in ../oud .; do speed $map build-for-testing | tail -3; done
+          # Om en om, zodat een Mac die langzamer wordt beide versies even hard raakt.
+          for map in ../oud . ../oud .; do
+            speed $map test-without-building | grep -E "measured|error:|passed|failed" | sed "s|^|SNEL $map |"
           done

@@ -23,13 +23,33 @@ final class RoundUITests: XCTestCase {
         func scroll(to element: XCUIElement) {
             for _ in 0..<4 where !element.isHittable { app.swipeUp() }
         }
+        /// Op het beginscherm. Na het scrollen is de balk klein: dan komen de tabbladen pas na een tik terug.
+        func open(tab: String) {
+            if !app.buttons[tab].waitForExistence(timeout: 2) { tap(app.buttons["Toon de tabbladen"]) }
+            tap(app.buttons[tab])
+        }
+        /// Op de kaart: de gouden knop.
+        func choose(_ item: String) {
+            tap(app.buttons["Meer"])
+            tap(app.buttons[item])
+        }
+        func drag(_ element: XCUIElement, by distance: CGFloat) {
+            let start = element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: distance, dy: 0)))
+        }
+        /// Terug door midden op het scherm te vegen, niet vanaf de rand.
+        func swipeBack() {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.6))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.6)))
+        }
         func shot(_ name: String) throws {
             sleep(2)
             try XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(filePath: "/tmp/pintracer-\(name).png"))
         }
 
-        // Het versienummer onderaan opent de lijst, met deze versie bovenaan.
-        app.swipeUp()
+        // Het versienummer opent de lijst, met deze versie bovenaan.
+        try shot("begin")
+        open(tab: "Meer")
         let version = button("Versie ")
         expect(version)
         try shot("versie")
@@ -37,13 +57,22 @@ final class RoundUITests: XCTestCase {
         tap(version)
         expect(app.descendants(matching: .any)[String(number)].firstMatch)
         try shot("nieuw")
-        app.navigationBars.buttons.firstMatch.tap()
-        app.swipeDown()
+        swipeBack()
+        expect(version)
+        // De instellingen, ook zonder ronde.
+        tap(app.buttons["Info en instellingen"])
+        expect(app.switches["Eenvoudig scherm"])
+        tap(app.buttons["Sluit"])
 
         // Clubs: bewaard zonder op "Klaar" te tikken.
-        try shot("begin")
-        tap(button("Mijn tas"))
+        open(tab: "Tas")
         expect(app.staticTexts["1 van 14 clubs"]) // alleen de putter
+        // Naar beneden scrollen maakt de balk klein, naar boven weer groot.
+        app.swipeUp()
+        expect(app.buttons["Toon de tabbladen"])
+        try shot("balkklein")
+        app.swipeDown()
+        expect(app.buttons["Rondes"])
         let iron = app.textFields["IJzer 7, meters"]
         for _ in 0..<5 where !iron.isHittable { app.swipeUp() }
         tap(iron)
@@ -53,9 +82,10 @@ final class RoundUITests: XCTestCase {
         expect(app.staticTexts["1 van 14 clubs"])
         tap(app.buttons["IJzer 7"])
         try shot("tas")
-        app.navigationBars.buttons.firstMatch.tap()
+        tap(app.buttons["Klaar"])
 
         // Handicap: met een komma, en een getal dat niet kan.
+        open(tab: "Meer")
         tap(button("Mijn handicap"))
         let handicap = app.textFields["Handicap"]
         tap(handicap)
@@ -68,6 +98,7 @@ final class RoundUITests: XCTestCase {
         expect(button("18,4"))
 
         // Een baan pinnen, en weer losmaken.
+        open(tab: "Banen")
         tap(app.buttons["Pinnen: The Duke"])
         expect(app.staticTexts["Gepinde banen"])
         XCTAssertLessThan(button("The Duke, 18").frame.minY, button("Best Golf, 18").frame.minY)
@@ -83,24 +114,41 @@ final class RoundUITests: XCTestCase {
         expect(button("Twee keer rond"))
         XCTAssertFalse(button("Tweede 9").exists)
         try shot("bontebij")
-        app.navigationBars.buttons.firstMatch.tap()
+        swipeBack()
+
+        // Een baan ingedrukt houden: meteen beginnen.
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow While Using App"]
+        expect(button("The Duke, 18"))
+        button("The Duke, 18").press(forDuration: 1.2)
+        expect(app.buttons["Start hole 10 t/m 18"])
+        try shot("vasthouden")
+        tap(app.buttons["Start hole 10 t/m 18"])
+        if allow.waitForExistence(timeout: 5) { allow.tap() }
+        expect(app.buttons["Hole 10"])
+        choose("Beginscherm")
 
         // 18 holes, beginnend op hole 10.
-        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow While Using App"]
         tap(button("The Duke, 18"))
         scroll(to: button("Start op hole 10"))
         tap(button("Start op hole 10"))
-        if allow.waitForExistence(timeout: 5) { allow.tap() }
         expect(app.staticTexts["Slagen: 0"])
         XCTAssertFalse(app.buttons["Vorige hole"].isEnabled)
         for _ in 1...9 { tap(app.buttons["Volgende hole"]) }
-        expect(app.staticTexts["Hole 1"])
+        expect(app.buttons["Hole 1"])
         XCTAssertTrue(app.buttons["Volgende hole"].isEnabled)
         try shot("vanaf10")
 
+        // Vegen over het paneel wisselt van hole. Begint de veeg op de plus, dan telt dat geen slag.
+        drag(app.buttons["Slag erbij"], by: -250)
+        expect(app.buttons["Hole 2"])
+        expect(app.staticTexts["Slagen: 0"])
+        drag(app.buttons["Vorige hole"], by: 250)
+        expect(app.buttons["Hole 1"])
+        expect(app.staticTexts["Slagen: 0"])
+
         // Een lopende ronde verwijderen: eerst annuleren, dan echt. Hij mag niet bij de eerdere rondes komen.
         tap(app.buttons["Slag erbij"])
-        tap(app.buttons["Naar het beginscherm"])
+        choose("Beginscherm")
         for answer in ["Annuleer", "Verwijder"] {
             expect(button("Verder op hole 1"))
             button("Verder op hole 1").swipeLeft()
@@ -109,8 +157,10 @@ final class RoundUITests: XCTestCase {
             tap(app.alerts.buttons[answer])
         }
         XCTAssertTrue(button("Verder op hole 1").waitForNonExistence(timeout: 5))
-        XCTAssertFalse(app.staticTexts["Eerdere rondes"].exists)
+        open(tab: "Rondes")
+        expect(app.staticTexts["Nog geen rondes"])
         try shot("verwijderd")
+        open(tab: "Banen")
 
         // Baan, tee, 18 holes.
         tap(button("Best Golf, 18"))
@@ -139,6 +189,19 @@ final class RoundUITests: XCTestCase {
         expect(app.staticTexts["Slagen: 2"])
         expect(app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "[0-9] extra, [0-9] punten")).firstMatch)
 
+        // De lijst met holes: naar hole 3, sluiten met een tik ernaast, en terug naar hole 1.
+        tap(app.buttons["Hole 1"])
+        expect(app.buttons.matching(NSPredicate(format: "label MATCHES %@", "Hole 1, par [0-9], 2 slagen")).firstMatch)
+        try shot("holes")
+        tap(button("Hole 3, par"))
+        tap(app.buttons["Hole 3"])
+        expect(button("Hole 1, par"))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.4)).tap()
+        XCTAssertTrue(button("Hole 1, par").waitForNonExistence(timeout: 5))
+        tap(app.buttons["Hole 3"])
+        tap(button("Hole 1, par"))
+        expect(app.staticTexts["Slagen: 2"])
+
         // Ver uitzoomen, naar het beginscherm en terug: de ronde loopt door en de hole staat weer in beeld.
         let aim = app.descendants(matching: .any)["Speelrichting"].firstMatch
         expect(aim)
@@ -149,7 +212,7 @@ final class RoundUITests: XCTestCase {
         // Zo ver mogelijk wegschuiven: de baan blijft in beeld.
         for _ in 1...3 { app.maps.firstMatch.swipeDown() }
         try shot("weggeschoven")
-        tap(app.buttons["Naar het beginscherm"])
+        choose("Beginscherm")
         tap(button("Verder op hole 1"))
         expect(app.staticTexts["Slagen: 2"])
         XCTAssertFalse(app.buttons["Terug naar de hole"].exists)
@@ -159,7 +222,11 @@ final class RoundUITests: XCTestCase {
         // Slagen voor Jan. Op de volgende hole tellen plus en min weer voor jezelf.
         tap(app.buttons["Jan, – slagen"])
         expect(app.staticTexts["Slagen: 0"])
-        for _ in 1...4 { tap(app.buttons["Slag erbij"]) }
+        for _ in 1...2 { tap(app.buttons["Slag erbij"]) }
+        app.buttons["Slag erbij"].press(forDuration: 1.2)
+        expect(button("Par ("))
+        try shot("strafslag")
+        tap(app.buttons["Slag met strafslag (+2)"])
         expect(app.buttons["Jan, 4 slagen"])
         expect(app.buttons["Ik, 2 slagen"])
         tap(app.buttons["Volgende hole"])
@@ -168,6 +235,8 @@ final class RoundUITests: XCTestCase {
         expect(app.buttons["Jan, – slagen"])
 
         // Notitie en wind.
+        tap(app.buttons["Meer"])
+        try shot("menu")
         tap(app.buttons["Notitie"])
         tap(app.alerts.textFields.firstMatch)
         app.alerts.textFields.firstMatch.typeText("Links houden")
@@ -226,7 +295,7 @@ final class RoundUITests: XCTestCase {
         XCTAssertEqual(toGreen.label, byGPS)
         place.doubleTap()
         expect(app.staticTexts["Plek vastgezet"])
-        tap(app.buttons["GPS opnieuw"])
+        choose("GPS opnieuw")
         XCTAssertTrue(app.staticTexts["Plek vastgezet"].waitForNonExistence(timeout: 5))
         expect(toGreen)
         XCTAssertEqual(toGreen.label, byGPS)
@@ -243,7 +312,7 @@ final class RoundUITests: XCTestCase {
         tap(app.buttons["Clublijst uitklappen"])
 
         // Clubs en bunkers omzetten.
-        tap(app.buttons["Info en instellingen"])
+        choose("Instellingen")
         tap(app.switches["Clubs en advies"].switches.firstMatch)
         tap(app.switches["Afstand tot bunkers en water"].switches.firstMatch)
         tap(app.switches["Gele afstandslijnen"].switches.firstMatch)
@@ -260,7 +329,7 @@ final class RoundUITests: XCTestCase {
 
         // Eenvoudig scherm: groot getal, kaart open en dicht, en weer dicht bij een andere hole.
         let meters = toGreen.label.prefix { $0 != "," }
-        tap(app.buttons["Info en instellingen"])
+        choose("Instellingen")
         tap(app.switches["Eenvoudig scherm"].switches.firstMatch)
         try shot("instelling")
         tap(app.buttons["Sluit"])
@@ -295,9 +364,8 @@ final class RoundUITests: XCTestCase {
         tap(app.alerts.buttons["Afsluiten"])
 
         // Terug op het beginscherm, met de ronde in de lijst.
-        expect(app.staticTexts["Eerdere rondes"])
+        open(tab: "Rondes")
         XCTAssertFalse(button("Verder op hole").exists)
-        app.swipeUp()
         expect(button("holes, tee blauw, 12 punten"))
         try shot("bewaard")
 

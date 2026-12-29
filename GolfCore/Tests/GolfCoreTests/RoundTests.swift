@@ -113,6 +113,11 @@ import GolfCore
         round.removeStroke(for: 2)
         round.addStroke(for: 2)
         round.removeStroke(for: 2)
+        round.setStrokes(4)
+        round.setStrokes(6, for: 2)
+        #expect(round.strokes == [1: 4] && round.round(of: 1).strokes == [1: 5] && round.round(of: 2).strokes == [1: 6])
+        round.setStrokes(0)
+        round.setStrokes(0, for: 2)
         round.forward()
         for _ in 1...3 { round.addStroke() }
         round = try JSONDecoder().decode(Round.self, from: JSONEncoder().encode(round))

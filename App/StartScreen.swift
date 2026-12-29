@@ -79,7 +79,7 @@ struct StartScreen: View {
             }
             if model.round?.playedHoles.isEmpty == false {
                 Section {} footer: {
-                    Text("Je lopende ronde wordt bewaard bij Eerdere rondes.").smallPrint()
+                    Text("Je lopende ronde wordt bewaard bij Rondes.").smallPrint()
                 }
             }
         }

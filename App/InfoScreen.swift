@@ -50,13 +50,15 @@ struct InfoScreen: View {
                 Section {
                     Text("De afstand geldt vanaf je telefoon, niet vanaf de bal. Loop na je slag naar je bal: de app meet elke seconde opnieuw.")
                     Text("De app ziet niet dat je slaat. Tik zelf op + bij elke slag.")
+                    Text("Veeg over het witte vlak naar de vorige of volgende hole. Tik op het holenummer voor alle holes.")
+                    Text("Houd + ingedrukt om par in te vullen, of een slag met strafslag. Houd op het beginscherm een baan ingedrukt om meteen te beginnen.")
                     Text("Tik op de kaart om te meten hoe ver iets is. Tik op het witte richtpunt om de meting weg te halen.")
                     Text("Tik op Green voor de helling: donkergroen is vlak, goud is steiler en roestbruin is 4 graden of meer. De pijlen wijzen naar beneden, een stip is bijna vlak. Tussen twee lijnen zit 10 cm hoogte. Kleine glooiingen zie je niet, en een green die na 2022 is verbouwd klopt niet. Hole 2 van De Loonsche Duynen is nieuwer dan de meting: daar zie je geen helling.")
                     Text("Sleep daar de vlag naar waar hij vandaag staat. Het grote getal en het advies gelden dan tot de vlag. Naast de green loslaten zet hem terug in het midden.")
                     Text("Komt de club van het advies in het water of een bunker, dan noemt de app een andere. Hij gaat uit van een rechte slag met de afstand uit Mijn tas.")
                     Text("Het advies rekent met de wind in de speelrichting van de hole; pijltje omhoog is wind mee. Het is een verwachting voor de omgeving, elke 5 minuten opgehaald: tussen de bomen kan het anders zijn. Zonder internet telt de wind niet mee.")
                     Text("Sta je bij de volgende tee, dan vraagt de app of je verder wilt. Dat kan alleen als de app open is.")
-                    Text("Klopt de afstand niet of hangt hij vast? Tik op de knop GPS en wacht een paar seconden.")
+                    Text("Klopt de afstand niet of hangt hij vast? Tik op de gouden knop en kies GPS opnieuw.")
                     Text("Helpt dat niet? Dubbeltik op de kaart waar je staat. De afstand geldt dan vanaf dat punt, tot je op Losmaken tikt of naar een andere hole gaat.")
                 } header: {
                     SectionTitle("Zo werkt het")
@@ -67,7 +69,7 @@ struct InfoScreen: View {
                     Link("Luchtfoto 2026: PDOK / Beeldmateriaal.nl (CC BY 4.0)", destination: URL(string: "https://www.pdok.nl")!)
                     Link("Helling: Actueel Hoogtebestand Nederland 4, gemeten 2020-2022, via PDOK (CC0)", destination: URL(string: "https://www.ahn.nl")!)
                     Link("Wind: Open-Meteo.com (CC BY 4.0). De app stuurt alleen de plek van de baan.", destination: URL(string: "https://open-meteo.com")!)
-                    LabeledContent("Baan gecontroleerd op", value: model.course.checkedOn)
+                    if model.round != nil { LabeledContent("Baan gecontroleerd op", value: model.course.checkedOn) }
                     Text("Lettertype: Cormorant Garamond (SIL Open Font License)")
                 } header: {
                     SectionTitle("Bronnen")

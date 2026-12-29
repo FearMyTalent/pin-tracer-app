@@ -17,7 +17,7 @@ struct Scorecard: View {
     /// Baanhandicap, per lus als je geen 18 holes speelt.
     private var handicapLine: String? {
         guard round.player?.handicap != nil else {
-            return onSelect == nil ? nil : "Vul op het beginscherm je handicap in voor Stablefordpunten."
+            return onSelect == nil ? nil : "Vul bij Meer je handicap in voor Stablefordpunten."
         }
         let known = (round.isFull ? [round.loop] : loops).compactMap { loop in
             round.courseHandicap(hole: loop.holes.lowerBound, on: course).map { (loop, $0) }
