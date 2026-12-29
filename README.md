@@ -15,6 +15,12 @@ Met een gratis Apple ID werkt de app 7 dagen. Daarna moet Sideloadly hem verleng
 
 Een bouw duurt ongeveer 2,5 minuut op de Mac van GitHub.
 
+## Licentie
+
+De code valt onder de [MIT-licentie](LICENSE). Materiaal van anderen houdt zijn eigen licentie; zie de bronnen hieronder.
+
 ## Bronnen
 
 Baangegevens: © OpenStreetMap-bijdragers (ODbL). Luchtfoto: PDOK / Beeldmateriaal.nl (CC BY 4.0).
+Lettertype: Cormorant Garamond ([SIL Open Font License](App/Fonts/OFL.txt)).
+Lengtes, slagvolgorde en ratings in `data/` komen van de golfbanen zelf.
