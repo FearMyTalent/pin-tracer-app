@@ -22,6 +22,17 @@ public struct Advice: Equatable, Sendable {
 }
 
 /// Clubadvies tot het midden van de green, om water en bunkers heen. `nil` zonder clubs of als je op de green staat.
+/// Met wind rekent hij met hoe ver elke club dan komt.
+public func advice(from p: Coordinate, hole: Hole, clubs: [Club], wind: Wind?) -> Advice? {
+    guard let wind else { return advice(from: p, hole: hole, clubs: clubs) }
+    let factor = wind.factor(toward: playDirection(from: p, hole: hole))
+    let blown = clubs.map { Club(name: $0.name, meters: max(1, Int((Double($0.meters) / factor).rounded()))) }
+    guard let result = advice(from: p, hole: hole, clubs: blown) else { return nil }
+    // Laat de slagafstand zien die de speler zelf heeft ingevuld.
+    func own(_ club: Club) -> Club { clubs.first { $0.name == club.name } ?? club }
+    return Advice(club: own(result.club), avoided: result.avoided.map(own), hazard: result.hazard)
+}
+
 public func advice(from p: Coordinate, hole: Hole, clubs: [Club]) -> Advice? {
     let green = greenDistances(from: p, green: hole.green)
     guard let back = green.back, let best = suggestedClub(for: green.middle, from: clubs) else { return nil }

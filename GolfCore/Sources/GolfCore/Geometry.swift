@@ -114,6 +114,16 @@ public func playDirection(from p: Coordinate, hole: Hole) -> Double {
     return bearing(from: p, to: next ?? green)
 }
 
+/// Op de green of er vlak naast.
+public func isAtGreen(_ p: Coordinate, of hole: Hole) -> Bool {
+    contains(hole.green, p) || distance(p, toLine: hole.green + hole.green.prefix(1)) <= 10
+}
+
+/// Bij de volgende tee, en niet meer op de green die er vlak naast kan liggen.
+public func isAtNextTee(_ p: Coordinate, _ tee: Coordinate, from hole: Hole) -> Bool {
+    distance(p, tee) <= 25 && distance(p, tee) < distance(p, centroid(hole.green)) && !isAtGreen(p, of: hole)
+}
+
 public struct DistanceMark: Equatable, Sendable {
     public let meters: Int
     /// Boog dwars over de hole. Elk punt ligt op `meters` van de speler.

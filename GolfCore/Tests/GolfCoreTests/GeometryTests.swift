@@ -56,6 +56,16 @@ private func square(_ x: Double, _ y: Double, half: Double) -> [Coordinate] {
         #expect(hazardsAhead(from: at(0, 98), hole: hole).first?.near == 0)
     }
 
+    @Test func asksForTheNextHoleOnlyAtItsTee() {
+        let hole = Hole(number: 1, par: 3, strokeIndex: 1, lengths: [:], line: [], green: square(0, 150, half: 10), tees: [:], hazards: [])
+        #expect(isAtGreen(at(0, 150), of: hole) && isAtGreen(at(0, 132), of: hole) && !isAtGreen(at(0, 125), of: hole))
+        let tee = at(40, 150)
+        #expect(isAtNextTee(at(38, 160), tee, from: hole))
+        #expect(!isAtNextTee(at(70, 150), tee, from: hole))
+        // Nog op de green, terwijl de volgende tee er vlak naast ligt.
+        #expect(!isAtNextTee(at(8, 150), at(25, 150), from: hole))
+    }
+
     @Test func adviceAvoidsWaterAndBunkers() {
         func hole(_ hazards: Hazard...) -> Hole {
             Hole(number: 1, par: 3, strokeIndex: 1, lengths: [:], line: [], green: square(0, 150, half: 10), tees: [:], hazards: hazards)

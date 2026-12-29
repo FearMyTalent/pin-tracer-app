@@ -99,4 +99,41 @@ import GolfCore
         #expect(round.strokes == [1: 6])
         #expect(round.score(on: course) == Score(strokes: 6, par: 5))
     }
+
+    @Test func partnersCountForThemselves() throws {
+        let course = try Course(geoJSON: Data(contentsOf: bestGolfFile))
+        var jan = Player(), eva = Player()
+        jan.handicap = 18.4
+        eva.gender = .women
+        var round = Round(
+            course: "best-golf", loop: .a, tee: .yellow, player: nil,
+            partners: [Partner(name: "Jan", tee: .blue, player: jan), Partner(name: "Eva", tee: .red, player: eva)], on: noon)
+        for _ in 1...5 { round.addStroke(for: 1) }
+        #expect(round.strokes.isEmpty && round.playedHoles == [1])
+        round.removeStroke(for: 2)
+        round.addStroke(for: 2)
+        round.removeStroke(for: 2)
+        round.forward()
+        for _ in 1...3 { round.addStroke() }
+        round = try JSONDecoder().decode(Round.self, from: JSONEncoder().encode(round))
+
+        #expect(round.playedHoles == [1, 2] && round.partners.map(\.name) == ["Jan", "Eva"])
+        #expect(round.round(of: 0).strokes == [2: 3] && round.round(of: 0).points(on: course) == nil)
+        #expect(round.round(of: 1).strokes == [1: 5] && round.round(of: 1).tee == .blue)
+        // Zelfde punten als wanneer Jan zelf met de app speelt.
+        var own = Round(course: "best-golf", loop: .a, tee: .blue, player: jan, on: noon)
+        for _ in 1...5 { own.addStroke() }
+        #expect(own.points(on: course) != nil && round.round(of: 1).points(on: course) == own.points(on: course))
+        #expect(round.round(of: 2).strokes.isEmpty && round.round(of: 2).points(on: course) == nil)
+        #expect(round.round(of: 1).partners.isEmpty)
+    }
+
+    @Test func nextHoleFollowsThePlayingOrder() {
+        var round = Round(course: "best-golf", loop: .b, isFull: true, tee: .yellow, on: noon)
+        #expect(round.nextHole == 11)
+        round.select(hole: 18)
+        #expect(round.nextHole == 1)
+        round.select(hole: 9)
+        #expect(round.nextHole == nil)
+    }
 }
