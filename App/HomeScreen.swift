@@ -88,20 +88,7 @@ struct HomeScreen: View {
             courseSection("Gepinde banen", model.pinnedCourses)
             courseSection(model.pinnedCourses.isEmpty ? "Kies je golfbaan" : "Andere banen", model.otherCourses)
         }
-        .forestList()
-        .aboveBar(isSmall: $barIsSmall)
-        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 120 } action: { isScrolled = $1 }
-        .overlay(alignment: .top) {
-            Text("Pin Tracer").font(.serif(24))
-                .foregroundStyle(Color.cream)
-                .frame(maxWidth: .infinity, minHeight: 40)
-                .background { Color.forest.ignoresSafeArea(edges: .top) }
-                .overlay(alignment: .bottom) { Color.gold.opacity(0.7).frame(height: 1) }
-                .opacity(isScrolled ? 1 : 0)
-                .animation(.easeOut(duration: 0.2), value: isScrolled)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
+        .modifier(shrinkingTitle("Pin Tracer", after: 120))
         // Hier en niet bij de regel zelf: die is licht, en dan is "Annuleer" donkergroen op donker.
         .alert("Ronde verwijderen?", isPresented: $asksToDiscard) {
             Button("Annuleer", role: .cancel) {}
@@ -109,8 +96,6 @@ struct HomeScreen: View {
         } message: {
             Text("Deze ronde en je slagen worden niet bewaard.")
         }
-        .navigationTitle("Pin Tracer")
-        .toolbarVisibility(.hidden, for: .navigationBar)
         .navigationDestination(item: $chosen) { id in
             if let course = model.courses.first(where: { $0.id == id }) { StartScreen(course: course) }
         }
@@ -119,6 +104,7 @@ struct HomeScreen: View {
     private var rounds: some View {
         let played = (model.pinnedCourses + model.otherCourses).filter { course in model.history.contains { model.course(of: $0).id == course.id } }
         return List {
+            title("Rondes")
             ForEach(played, id: \.id) { course in
                 let rounds = model.history.filter { model.course(of: $0).id == course.id }
                 Section {
@@ -136,14 +122,12 @@ struct HomeScreen: View {
                 .creamRows()
             }
         }
-        .forestList()
+        .modifier(shrinkingTitle("Rondes", after: 50))
         .overlay {
             if played.isEmpty {
                 ContentUnavailableView("Nog geen rondes", systemImage: "list.clipboard", description: Text("Sluit je een ronde af, dan staat hij hier."))
             }
         }
-        .aboveBar(isSmall: $barIsSmall)
-        .navigationTitle("Rondes")
         .navigationDestination(item: $opened) { start in
             if let round = model.history.first(where: { $0.startedOn == start }) { Scorecard(round: round) }
         }
@@ -151,6 +135,7 @@ struct HomeScreen: View {
 
     private var more: some View {
         List {
+            title("Meer")
             Section {
                 Button { page = .handicap } label: {
                     HStack {
@@ -178,9 +163,7 @@ struct HomeScreen: View {
             .creamRows()
         }
         .buttonStyle(.plain)
-        .forestList()
-        .aboveBar(isSmall: $barIsSmall)
-        .navigationTitle("Meer")
+        .modifier(shrinkingTitle("Meer", after: 50))
         .sheet(isPresented: $showsInfo) { InfoScreen() }
         .navigationDestination(item: $page) { page in
             switch page {
@@ -188,6 +171,20 @@ struct HomeScreen: View {
             case .news: ChangelogScreen()
             }
         }
+    }
+
+    private func title(_ text: String) -> some View {
+        Section {
+            Text(text).font(.serif(40))
+                .foregroundStyle(Color.cream)
+                .accessibilityAddTraits(.isHeader)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+        }
+    }
+
+    private func shrinkingTitle(_ title: String, after distance: CGFloat) -> ShrinkingTitle {
+        ShrinkingTitle(title: title, distance: distance, barIsSmall: $barIsSmall, isScrolled: $isScrolled)
     }
 
     private func goldLabel(_ title: String, _ symbol: String) -> some View {
@@ -201,16 +198,16 @@ struct HomeScreen: View {
     /// Ingedrukt houden op een baan: meteen beginnen, met je vaste tee en zonder medespelers.
     @ViewBuilder private func shortcuts(_ course: Course) -> some View {
         if let round = model.round, model.course.id == course.id {
-            Button("Verder op hole \(round.hole)", systemImage: "play.fill") { model.isPlaying = true }
+            Button("Verder op hole \(round.hole)") { model.isPlaying = true }
         }
         Section {
             if course.isPlayedTwice {
-                Button("Start één keer rond", systemImage: "flag") { model.start(.a, on: course) }
-                Button("Start twee keer rond", systemImage: "flag") { model.start(.a, isFull: true, on: course) }
+                Button("Start één keer rond") { model.start(.a, on: course) }
+                Button("Start twee keer rond") { model.start(.a, isFull: true, on: course) }
             } else {
-                Button("Start hole 1 t/m 9", systemImage: "flag") { model.start(.a, on: course) }
-                Button("Start hole 10 t/m 18", systemImage: "flag") { model.start(.b, on: course) }
-                Button("Start 18 holes", systemImage: "flag") { model.start(.a, isFull: true, on: course) }
+                Button("Start hole 1 t/m 9") { model.start(.a, on: course) }
+                Button("Start hole 10 t/m 18") { model.start(.b, on: course) }
+                Button("Start 18 holes") { model.start(.a, isFull: true, on: course) }
             }
         } header: {
             if model.round?.playedHoles.isEmpty == false { Text("Je lopende ronde wordt bewaard bij Rondes") }
@@ -243,6 +240,34 @@ struct HomeScreen: View {
             }
             .creamRows()
         }
+    }
+}
+
+/// Een lijst op het beginscherm. Is de grote titel uit beeld gescrold, dan staat hij klein bovenaan.
+private struct ShrinkingTitle: ViewModifier {
+    let title: String
+    let distance: CGFloat
+    @Binding var barIsSmall: Bool
+    @Binding var isScrolled: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .forestList()
+            .aboveBar(isSmall: $barIsSmall)
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > distance } action: { isScrolled = $1 }
+            .overlay(alignment: .top) {
+                Text(title).font(.serif(24))
+                    .foregroundStyle(Color.cream)
+                    .frame(maxWidth: .infinity, minHeight: 40)
+                    .background { Color.forest.ignoresSafeArea(edges: .top) }
+                    .overlay(alignment: .bottom) { Color.gold.opacity(0.7).frame(height: 1) }
+                    .opacity(isScrolled ? 1 : 0)
+                    .animation(.easeOut(duration: 0.2), value: isScrolled)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+            .navigationTitle(title)
+            .toolbarVisibility(.hidden, for: .navigationBar)
     }
 }
 

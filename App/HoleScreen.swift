@@ -26,8 +26,6 @@ struct HoleScreen: View {
     @State private var draft = ""
     /// De lijst met alle holes staat open, links van dit scherm.
     @State private var opensHoles = false
-    /// Telt de tikken op plus, zodat de knop alleen dan veert.
-    @State private var plusTaps = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let round: Round
 
@@ -239,24 +237,6 @@ struct HoleScreen: View {
         .padding(.horizontal, 10)
     }
 
-    /// Alles wat je niet bij elke slag nodig hebt.
-    private var moreMenu: some View {
-        Menu {
-            Button("Beginscherm", systemImage: "house") { model.isPlaying = false }
-            Button("Scorekaart", systemImage: "list.clipboard") { showsCard = true }
-            Button("Notitie", systemImage: "square.and.pencil") { editNote() }
-            Button("GPS opnieuw", systemImage: "arrow.clockwise") { model.resetGPS() }
-            Button("Instellingen", systemImage: "gearshape") { showsInfo = true }
-        } label: {
-            Image(systemName: "ellipsis").font(.title3.bold())
-                .foregroundStyle(Color.forest)
-                .frame(width: 48, height: 48)
-                .background(Color.photoGold, in: .circle)
-        }
-        .menuOrder(.fixed)
-        .accessibilityLabel("Meer")
-    }
-
     private func roundIcon(_ symbol: String) -> some View {
         Image(systemName: symbol)
             .font(.title3.bold())
@@ -338,7 +318,16 @@ struct HoleScreen: View {
                             model.closeUp ? "Hele hole" : "Green",
                             model.closeUp ? "arrow.down.right.and.arrow.up.left" : "flag.fill")
                     }
-                    moreMenu
+                    MoreMenu { choice in
+                        switch choice {
+                        case .home: model.isPlaying = false
+                        case .card: showsCard = true
+                        case .note: editNote()
+                        case .gps: model.resetGPS()
+                        case .info: showsInfo = true
+                        }
+                    }
+                    .equatable()
                 }
             }
             .padding(.horizontal, 10)
@@ -588,7 +577,8 @@ struct HoleScreen: View {
                 }
             }
             Spacer()
-            counterButton("minus", "Slag eraf") { model.round?.removeStroke(for: seat) }
+            Button { model.round?.removeStroke(for: seat) } label: { CounterIcon(symbol: "minus") }
+                .accessibilityLabel("Slag eraf")
                 .disabled(strokes == nil)
             Text(strokes.map { "\($0)" } ?? "–")
                 .font(.system(size: 36, weight: .bold))
@@ -597,33 +587,11 @@ struct HoleScreen: View {
                 .animation(slide, value: strokes)
                 .frame(minWidth: 60)
                 .accessibilityLabel("Slagen: \(strokes ?? 0)")
-            counterButton("plus", "Slag erbij") {
-                model.round?.addStroke(for: seat)
-                plusTaps += 1
-            }
-            .contentShape(.contextMenuPreview, .rect(cornerRadius: 16))
-            .contextMenu {
-                Button("Par (\(hole.par) slagen)", systemImage: "flag.fill") { model.round?.setStrokes(hole.par, for: seat) }
-                Button("Slag met strafslag (+2)", systemImage: "exclamationmark.triangle") {
-                    model.round?.setStrokes((strokes ?? 0) + 2, for: seat)
-                }
-            }
+            PlusButton(par: hole.par, seat: seat)
         }
         .padding(.leading)
         .padding([.vertical, .trailing], 8)
         .background(Color.sage.opacity(0.28), in: .rect(cornerRadius: 22))
-    }
-
-    private func counterButton(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .symbolEffect(.bounce, value: symbol == "plus" ? plusTaps : 0)
-                .font(.title.bold())
-                .foregroundStyle(Color.forest)
-                .frame(width: 76, height: 54)
-                .background(symbol == "plus" ? Color.gold : Color.sage.opacity(0.55), in: .rect(cornerRadius: 16))
-        }
-        .accessibilityLabel(label)
     }
 
     private var navigation: some View {
@@ -665,6 +633,72 @@ struct HoleScreen: View {
         }
         .disabled(!enabled)
         .accessibilityLabel(label)
+    }
+}
+
+/// Alles wat je niet bij elke slag nodig hebt.
+/// Altijd gelijk aan zichzelf: het scherm ververst elke seconde, en een open menu dat ververst kan een tik missen.
+private struct MoreMenu: View, Equatable {
+    enum Choice { case home, card, note, gps, info }
+    let choose: (Choice) -> Void
+
+    nonisolated static func == (a: Self, b: Self) -> Bool { true }
+
+    var body: some View {
+        Menu {
+            Button("Beginscherm", systemImage: "house") { choose(.home) }
+            Button("Scorekaart", systemImage: "list.clipboard") { choose(.card) }
+            Button("Notitie", systemImage: "square.and.pencil") { choose(.note) }
+            Button("GPS opnieuw", systemImage: "arrow.clockwise") { choose(.gps) }
+            Button("Instellingen", systemImage: "gearshape") { choose(.info) }
+        } label: {
+            Image(systemName: "ellipsis").font(.title3.bold())
+                .foregroundStyle(Color.forest)
+                .frame(width: 48, height: 48)
+                .background(Color.photoGold, in: .circle)
+        }
+        .menuOrder(.fixed)
+        .accessibilityLabel("Meer")
+    }
+}
+
+private struct CounterIcon: View {
+    let symbol: String
+    /// Bij elke verandering veert het teken.
+    var taps = 0
+
+    var body: some View {
+        Image(systemName: symbol)
+            .symbolEffect(.bounce, value: taps)
+            .font(.title.bold())
+            .foregroundStyle(Color.forest)
+            .frame(width: 76, height: 54)
+            .background(symbol == "plus" ? Color.gold : Color.sage.opacity(0.55), in: .rect(cornerRadius: 16))
+    }
+}
+
+/// Een eigen view om dezelfde reden als `MoreMenu`: ingedrukt houden opent een menu.
+private struct PlusButton: View {
+    @Environment(AppModel.self) private var model
+    let par: Int
+    let seat: Int
+    @State private var taps = 0
+
+    var body: some View {
+        Button {
+            model.round?.addStroke(for: seat)
+            taps += 1
+        } label: {
+            CounterIcon(symbol: "plus", taps: taps)
+        }
+        .accessibilityLabel("Slag erbij")
+        .contentShape(.contextMenuPreview, .rect(cornerRadius: 16))
+        .contextMenu {
+            Button("Par (\(par) slagen)") { model.round?.setStrokes(par, for: seat) }
+            Button("Slag met strafslag (+2)") {
+                for _ in 1...2 { model.round?.addStroke(for: seat) }
+            }
+        }
     }
 }
 

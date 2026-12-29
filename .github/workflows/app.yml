@@ -124,7 +124,7 @@ jobs:
             echo
           done
       - name: Snelheid vergelijken met de vorige versie
-        if: inputs.vergelijk != ''
+        if: ${{ !cancelled() && inputs.vergelijk != '' }}
         env:
           VERGELIJK: ${{ inputs.vergelijk }}
         run: |

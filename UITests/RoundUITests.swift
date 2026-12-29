@@ -2,6 +2,14 @@ import XCTest
 
 /// Speelt een korte ronde door echt op de knoppen te tikken. app.yml zet de telefoon op hole 1 en begint met een lege app.
 final class RoundUITests: XCTestCase {
+    /// Laat bij een fout zien wat er op dat moment in beeld stond.
+    override func record(_ issue: XCTIssue) {
+        MainActor.assumeIsolated {
+            try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(filePath: "/tmp/pintracer-fout.png"))
+        }
+        super.record(issue)
+    }
+
     @MainActor
     func testPlayingARound() throws {
         continueAfterFailure = false

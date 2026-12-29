@@ -52,7 +52,7 @@ struct HomeBar: View {
                 .stroke(Color.cream.opacity(0.18), lineWidth: 1)
                 .shadow(color: .black.opacity(0.4), radius: 10, y: 4)
         }
-        .frame(maxWidth: 380)
+        .frame(maxWidth: 380, alignment: isSmall ? .leading : .center)
         .frame(maxWidth: .infinity, alignment: isSmall ? .leading : .center)
         .padding(.horizontal, 20)
         .padding(.bottom, 4)
