@@ -109,8 +109,8 @@ public func hazardsAhead(from p: Coordinate, hole: Hole) -> [HazardDistance] {
 public func playDirection(from p: Coordinate, hole: Hole) -> Double {
     let green = centroid(hole.green)
     let toGreen = distance(p, green)
-    // Een knik vlak voor je voeten zegt niets over de richting.
-    let next = hole.line.first { distance($0, green) < toGreen && distance(p, $0) > 30 }
+    // Naar een knik dichterbij sla je niet, en naast de baan wijst die de verkeerde kant op. Dan telt de volgende knik of de green.
+    let next = hole.line.first { distance($0, green) < toGreen && distance(p, $0) > 60 }
     return bearing(from: p, to: next ?? green)
 }
 

@@ -99,6 +99,8 @@ private func square(_ x: Double, _ y: Double, half: Double) -> [Coordinate] {
         // Bijna bij de knik, of erlangs: naar de green.
         #expect(abs(playDirection(from: at(0, 190), hole: hole) - 86) < 1)
         #expect(abs(playDirection(from: at(50, 200), hole: hole) - 90) < 0.1)
+        // Naast de baan, 42 m van de knik: niet dwars terug naar de knik.
+        #expect(abs(playDirection(from: at(30, 170), hole: hole) - 76) < 1)
     }
 
     @Test func marksEveryFiftyMetersUpToTheGreen() {
