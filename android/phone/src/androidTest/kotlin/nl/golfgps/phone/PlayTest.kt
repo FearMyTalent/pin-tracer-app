@@ -1,0 +1,458 @@
+package nl.golfgps.phone
+
+import android.graphics.Bitmap
+import android.location.Location
+import android.location.LocationManager
+import android.os.SystemClock
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pinch
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.swipeUp
+import androidx.test.platform.app.InstrumentationRegistry
+import nl.golfgps.core.Bag
+import nl.golfgps.core.Coordinate
+import nl.golfgps.core.Loop
+import nl.golfgps.core.Partner
+import nl.golfgps.core.Player
+import nl.golfgps.core.StrokeKind
+import nl.golfgps.core.Tee
+import nl.golfgps.core.Wind
+import nl.golfgps.core.centroid
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import kotlin.concurrent.thread
+
+/** Tikt op de echte knoppen, met een nagebootste gps. De beelden komen in het log van de workflow. */
+class PlayTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+
+    private val device = InstrumentationRegistry.getInstrumentation().uiAutomation
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val model = (context.applicationContext as PinTracerApp).model
+    private val shots = context.filesDir.resolve("shots").apply { mkdirs() }
+    private val home = Coordinate(52.0, 5.0)
+    private val hole6 = Coordinate(51.495807, 5.405653)
+    @Volatile private var place: Coordinate? = home
+    @Volatile private var isRunning = true
+
+    @Before fun prepare() {
+        device.executeShellCommand("appops set ${context.packageName} android:mock_location allow").close()
+        Thread.sleep(500)
+        val manager = context.getSystemService(LocationManager::class.java)
+        // De getallen: weinig stroom, nauwkeurig. De nieuwe schrijfwijze bestaat pas vanaf Android 12.
+        manager.addTestProvider(LocationManager.GPS_PROVIDER, false, false, false, false, true, true, true, 1, 1)
+        manager.setTestProviderEnabled(LocationManager.GPS_PROVIDER, true)
+        thread {
+            while (isRunning) {
+                place?.let { here ->
+                    manager.setTestProviderLocation(LocationManager.GPS_PROVIDER, Location(LocationManager.GPS_PROVIDER).apply {
+                        latitude = here.lat
+                        longitude = here.lon
+                        accuracy = 4f
+                        time = System.currentTimeMillis()
+                        elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
+                    })
+                }
+                Thread.sleep(500)
+            }
+        }
+        rule.runOnIdle {
+            model.discard()
+            model.history = emptyList()
+            model.partners = emptyList()
+            model.clubMeters = emptyMap()
+            model.bag = Bag.of(listOf("P"))
+            model.player = Player()
+            model.tee = Tee.YELLOW
+            model.showsSimple = false
+            model.weather.demo = Wind(7.0, 320.0)
+        }
+    }
+
+    @After fun stop() {
+        isRunning = false
+    }
+
+    private fun shown(text: String) = hasContentDescription(text, substring = true).or(hasText(text, substring = true))
+    private fun exactly(text: String) = hasContentDescription(text).or(hasText(text))
+    private fun exists(what: SemanticsMatcher) = rule.onAllNodes(what).fetchSemanticsNodes().isNotEmpty()
+    private fun find(what: SemanticsMatcher): SemanticsNodeInteraction {
+        rule.waitUntil(what.description, 15_000) { exists(what) }
+        return rule.onAllNodes(what).onFirst()
+    }
+
+    private fun button(text: String) = find(shown(text).and(hasClickAction()))
+    private fun tap(text: String) = find(exactly(text).and(hasClickAction())).performClick()
+    private fun expect(text: String) = find(shown(text))
+    private fun gone(text: String) = rule.waitUntil("weg: $text", 15_000) { !exists(shown(text)) }
+    private fun waitFor(what: String, condition: () -> Boolean) = rule.waitUntil(what, 15_000, condition)
+    private fun choose(item: String) {
+        tap("Meer")
+        tap(item)
+    }
+
+    private fun back() = rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+    private val map get() = find(shown("Kaart van hole"))
+
+    private fun save(name: String) = shots.resolve("$name.png").outputStream().use { device.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it) }
+    private fun shot(name: String) {
+        rule.waitForIdle()
+        Thread.sleep(1500) // de luchtfoto wordt buiten de hoofdthread gelezen
+        rule.waitForIdle()
+        save(name)
+    }
+
+    /** Een ronde tot en met deze hole, met verzonnen slagen en afstanden. */
+    private fun demo(hole: Int, course: String = "best-golf", partners: Boolean = false, tee: Tee = Tee.YELLOW, at: Coordinate = home) {
+        place = at
+        rule.runOnIdle {
+            model.clubMeters = mapOf("D" to 200, "3w" to 180, "5h" to 160, "6i" to 140, "7i" to 130, "8i" to 120, "9i" to 110, "PW" to 95, "SW" to 70)
+            model.bag = Bag.of(listOf("P") + model.clubMeters.keys)
+            model.player = Player(handicap = 18.4)
+            model.tee = tee
+            val played = model.courses.first { it.id == course }
+            val mates = if (partners) listOf(Partner("Jan", player = model.player), Partner("Eva", Tee.RED), Partner("Christiaan", Tee.WHITE, model.player)) else emptyList()
+            model.start(Loop.of(hole), on = played, with = mates)
+            for (number in model.round!!.holes.filter { it <= hole }) {
+                model.show { it?.select(number) }
+                for (seat in 0..mates.size) {
+                    val count = (played.holes[number - 1].par + (number + seat) % 3 - (if (number == hole) 2 else 0)).coerceAtLeast(1)
+                    for (stroke in 1..count) {
+                        val kind = when {
+                            number == hole -> if (stroke == 2) StrokeKind.PENALTY else StrokeKind.PLAIN
+                            stroke > count - 2 -> StrokeKind.PUTT
+                            else -> StrokeKind.PLAIN
+                        }
+                        model.score { it.addStroke(kind, seat) }
+                    }
+                }
+            }
+        }
+        waitFor("gps") { model.location.fix?.position == at }
+    }
+
+    @Test fun setUpBagHandicapAndPins() {
+        shot("begin")
+        tap("Tas")
+        expect("1 van 14 clubs") // alleen de putter
+        find(hasContentDescription("IJzer 7, meters")).performScrollTo().performTextInput("140")
+        expect("2 van 14 clubs")
+        tap("IJzer 7")
+        expect("1 van 14 clubs")
+        tap("IJzer 7")
+        find(hasContentDescription("IJzer 7")).assertIsOn()
+        shot("tas")
+        assertEquals(mapOf("7i" to 140), model.clubMeters)
+
+        rule.waitForIdle()
+        if (exists(exactly("Toon de tabbladen"))) tap("Toon de tabbladen")
+        tap("Meer")
+        expect("Versie 0.9")
+        shot("meer")
+        button("Mijn handicap").performClick()
+        val handicap = find(hasContentDescription("Handicap"))
+        handicap.performTextInput("184")
+        expect("Vul een getal in van 0 tot en met 54")
+        handicap.performTextReplacement("18,4")
+        gone("Vul een getal in van 0 tot en met 54")
+        shot("handicap")
+        tap("Terug")
+        expect("18,4")
+        button("Wat is er nieuw").performClick()
+        expect("Eerste versie voor Android")
+        shot("nieuw")
+        back()
+
+        tap("Banen")
+        button("Pinnen: The Duke").performScrollTo().performClick()
+        expect("Gepinde banen")
+        shot("gepind")
+        button("Losmaken: The Duke").performScrollTo().performClick()
+        gone("Gepinde banen")
+
+        // De Bonte Bij heeft twee teekleuren en geen losse tweede 9.
+        button("Golfpark De Bonte Bij").performScrollTo().performClick()
+        expect("Twee keer rond")
+        assertFalse(exists(hasText("Blauw")))
+        assertFalse(exists(shown("Tweede 9")))
+        shot("bontebij")
+        back()
+
+        // Ingedrukt houden: meteen beginnen.
+        button("The Duke").performScrollTo().performTouchInput { longClick() }
+        tap("Start hole 10 t/m 18")
+        expect("Slagen: 0")
+        assertEquals(10, model.round?.hole)
+        choose("Beginscherm")
+
+        // Een lopende ronde verwijderen: eerst annuleren, dan echt.
+        for (answer in listOf("Annuleer", "Verwijder")) {
+            button("Verder op hole 10").performTouchInput { swipeLeft() }
+            tap("Verwijder")
+            expect("Ronde verwijderen?")
+            // De knop in de vraag staat boven op die in de lijst.
+            rule.onAllNodes(hasText(answer).and(hasClickAction())).onLast().performClick()
+            gone("Ronde verwijderen?")
+        }
+        gone("Verder op hole 10")
+        assertNull(model.round)
+        tap("Rondes")
+        expect("Nog geen rondes")
+    }
+
+    @Test fun playARound() {
+        rule.runOnIdle {
+            model.player = Player(handicap = 18.4)
+            model.clubMeters = mapOf("7i" to 140, "D" to 200)
+            model.bag = Bag.of(listOf("P", "7i", "D"))
+        }
+        place = Coordinate(51.491289, 5.409513)
+        button("Best Golf").performScrollTo().performClick()
+        tap("Blauw")
+        expect("Baanhandicap")
+        button("Medespeler toevoegen").performScrollTo().performClick()
+        find(hasText("Bewaar")).assertIsNotEnabled()
+        find(hasContentDescription("Naam")).performTextInput("Jan")
+        find(hasText("Bewaar")).assertIsEnabled()
+        shot("medespeler")
+        tap("Bewaar")
+        expect("Wijzig Jan")
+        shot("keuze")
+        button("Start op hole 1").performScrollTo().performClick()
+
+        // Slagen tellen, voor jezelf en voor Jan.
+        repeat(3) { tap("Slag erbij") }
+        tap("Slag eraf")
+        expect("Slagen: 2")
+        expect("punten")
+        tap("Jan, – slagen")
+        expect("Slagen: 0")
+        repeat(2) { tap("Slag erbij") }
+        find(hasContentDescription("Slag erbij")).performTouchInput { longClick() }
+        shot("strafslag")
+        tap("Slag met strafslag (+2)")
+        expect("Jan, 4 slagen")
+        expect("Ik, 2 slagen")
+
+        // Vegen wisselt van hole. Begint de veeg op de plus, dan telt dat geen slag.
+        find(hasContentDescription("Slag erbij")).performTouchInput { swipe(center, center - Offset(700f, 0f), 200) }
+        waitFor("hole 2") { model.round?.hole == 2 }
+        expect("Slagen: 0")
+        find(hasContentDescription("Strafslag erbij")).performTouchInput { swipe(center, center + Offset(700f, 0f), 200) }
+        waitFor("hole 1") { model.round?.hole == 1 }
+        expect("Slagen: 2")
+
+        // De lijst met holes.
+        tap("Hole 1")
+        expect("Hole 1, par 5, 2 slagen")
+        shot("holes")
+        button("Hole 3, par").performClick()
+        waitFor("hole 3") { model.round?.hole == 3 }
+        rule.runOnIdle { model.show { it?.select(2) } }
+
+        // Een strafslag telt als slag, en min haalt hem weer weg.
+        tap("Strafslag erbij")
+        expect("Totaal 3")
+        tap("Slag eraf")
+        expect("Totaal 2")
+        tap("Slag erbij")
+
+        choose("Notitie")
+        find(hasContentDescription("Notitie")).performTextInput("Links houden")
+        tap("Bewaar")
+        expect("Links houden")
+        expect("Wind 7 m/s")
+        shot("notitie")
+        rule.runOnIdle { model.note = "" }
+
+        choose("Instellingen")
+        for (title in listOf("Clubs en advies", "Afstand tot bunkers en water", "Bunkers op de kaart", "Chips en putts")) {
+            button(title).performScrollTo().performClick()
+        }
+        shot("instellingen")
+        tap("Sluit")
+        expect("Putt erbij")
+        gone("Wind 7 m/s")
+        shot("zonder")
+        rule.runOnIdle {
+            model.showsClubs = true
+            model.showsHazards = false
+            model.showsBunkers = true
+            model.showsPutts = false
+        }
+
+        // Eenvoudig scherm: groot getal, kaart open en weer dicht.
+        choose("Instellingen")
+        button("Eenvoudig scherm").performScrollTo().performClick()
+        tap("Sluit")
+        tap("Kaart")
+        expect("Kaart van hole 2")
+        tap("Groot getal")
+        gone("Kaart van hole")
+        shot("eenvoudig")
+        rule.runOnIdle { model.showsSimple = false }
+
+        // Scorekaart, ronde afsluiten en delen.
+        button("Totaal 3").performClick()
+        expect("Strafslagen")
+        shot("groepkaart")
+        tap("Ik")
+        expect("Baanhandicap ")
+        shot("mijnkaart")
+        tap("Terug")
+        tap("Ronde afsluiten")
+        tap("Afsluiten")
+        waitFor("afgesloten") { model.round == null }
+        assertEquals(1, model.history.size)
+        tap("Rondes")
+        shot("rondes")
+        button("holes, tee blauw").performClick()
+        tap("Delen")
+        val picture = context.cacheDir.resolve("shared/Scorekaart.png")
+        waitFor("plaatje") { picture.length() > 10_000 }
+        Thread.sleep(2500)
+        picture.copyTo(shots.resolve("deel.png"), overwrite = true)
+        save("delen")
+    }
+
+    @Test fun useTheMap() {
+        demo(6, at = hole6)
+        expect("Midden green ")
+        shot("hole6")
+
+        // Meten met een tik, en weghalen met een tik op het richtpunt.
+        map.performTouchInput { click(percentOffset(0.4f, 0.45f)) }
+        expect("verwijder de meting")
+        tap("Clublijst uitklappen")
+        button("8i, 120 meter").performClick()
+        shot("meten")
+        map.performTouchInput { click(percentOffset(0.4f, 0.45f)) }
+        gone("verwijder de meting")
+        button("Clubs: vul in").performClick()
+        expect("van 14 clubs")
+        tap("Sluit")
+
+        // Knijpen en schuiven, en terug naar de hole.
+        map.performTouchInput { pinch(center - Offset(200f, 0f), center - Offset(60f, 0f), center + Offset(200f, 0f), center + Offset(60f, 0f)) }
+        assertFalse(model.following)
+        shot("uitgezoomd")
+        repeat(3) { map.performTouchInput { swipe(percentOffset(0.4f, 0.4f), percentOffset(0.4f, 0.7f)) } }
+        shot("weggeschoven")
+        assertNull(model.target)
+        tap("Terug naar de hole")
+        assertTrue(model.following)
+
+        // De vlag verslepen op de green. Naast de green gaat hij terug naar het midden.
+        tap("Green")
+        shot("green")
+        assertNull(model.flag)
+        dragFlag(by = 110f)
+        assertNotNull(model.flag)
+        assertTrue(model.following)
+        expect("Vlag ")
+        shot("vlag")
+        dragFlag(by = 900f)
+        assertNull(model.flag)
+        tap("Hele hole")
+
+        // Plek vastzetten met een dubbeltik.
+        Thread.sleep(500)
+        map.performTouchInput { doubleClick(percentOffset(0.45f, 0.5f)) }
+        expect("Plek vastgezet")
+        assertNull(model.target)
+        shot("vast")
+        tap("Losmaken")
+        gone("Plek vastgezet")
+        choose("Gps opnieuw")
+        waitFor("gps") { !model.location.isRestarting }
+
+        // Geen metingen meer: eerst een melding, dan vervaagt de afstand.
+        place = null
+        expect("Laatste meting")
+        rule.waitUntil("geen gps", 40_000) { exists(shown("Geen gps")) }
+        shot("geengps")
+    }
+
+    /** Sleept de vlag naar beneden, vanaf de plek waar het scherm hem tekent. */
+    private fun dragFlag(by: Float) {
+        val size = map.fetchSemanticsNode().size
+        val dp = context.resources.displayMetrics.density.toDouble()
+        @Suppress("DEPRECATION") val bar = rule.activity.window.decorView.rootWindowInsets.systemWindowInsetTop
+        val hole = model.hole!!
+        val start = frameStart(hole, hole.tees.getValue(model.round!!.tee), model.location.fix?.position)
+        val camera = frame(hole, start, true, size.width.toDouble(), size.height.toDouble(), MapInsets(bar + 72 * dp, 92 * dp, 0.0))
+        val foot = camera.toScreen((model.flag ?: centroid(hole.green)).toMap())
+        val from = Offset(foot.x.toFloat(), foot.y.toFloat() - 10)
+        map.performTouchInput { swipe(from, from + Offset(0f, by), 400) }
+        rule.waitForIdle()
+    }
+
+    @Test fun otherCoursesAndNextHole() {
+        demo(9, "the-duke", at = Coordinate(51.7185, 5.5638))
+        shot("duke")
+        demo(16, "haverleij")
+        expect("Niet op de baan")
+        shot("haverleij")
+        demo(4, "bonte-bij", tee = Tee.BLUE)
+        assertEquals(Tee.YELLOW, model.round?.tee)
+        shot("bontebijhole")
+        demo(6, partners = true, at = hole6)
+        shot("groep")
+
+        // Bij de volgende tee vraagt de app of je verder wilt.
+        place = model.course.holes[6].tees.getValue(Tee.YELLOW)
+        expect("Naar hole 7?")
+        shot("volgende")
+        tap("Nee")
+        gone("Naar hole 7?")
+        assertEquals(6, model.round?.hole)
+
+        // Een halve ronde: aan het eind door naar de andere lus.
+        rule.runOnIdle { model.show { it?.select(9) } }
+        tap("Verder met lus B")
+        waitFor("hole 10") { model.round?.hole == 10 }
+        find(hasContentDescription("Vorige hole")).assertIsNotEnabled()
+        find(hasContentDescription("Slag erbij")).performTouchInput { swipeRight() }
+        assertEquals(10, model.round?.hole)
+        map.performTouchInput { swipeUp() }
+        assertFalse(model.following)
+    }
+
+    /** Laat een ronde open staan. De workflow sluit de app daarna hard af en kijkt of alles er nog is. */
+    @Test fun leaveARoundOpen() {
+        demo(6, at = hole6)
+        rule.runOnIdle {
+            model.score { it.setStrokes(7) }
+            model.flag = model.hole!!.green[0]
+        }
+        expect("Slagen: 7")
+    }
+}

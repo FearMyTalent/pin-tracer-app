@@ -1,3 +1,5 @@
+import java.util.Base64
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -23,7 +25,7 @@ android {
             val password = signing.substringBefore(":")
             storeFile = layout.buildDirectory.file("signing.p12").get().asFile.apply {
                 parentFile.mkdirs()
-                writeBytes(java.util.Base64.getMimeDecoder().decode(signing.substringAfter(":").trim()))
+                writeBytes(Base64.getMimeDecoder().decode(signing.substringAfter(":").trim()))
             }
             storeType = "PKCS12"
             storePassword = password
