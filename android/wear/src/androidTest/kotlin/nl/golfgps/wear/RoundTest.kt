@@ -26,6 +26,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
+import androidx.lifecycle.Lifecycle
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.wearable.PutDataRequest
@@ -187,6 +188,11 @@ class RoundTest {
         repeat(20) { send(place, 4f) }
         assertEquals("De gps blijft aan", last, model.fix)
         shell("input keyevent KEYCODE_WAKEUP")
+        Thread.sleep(2_000)
+        // Een ouder horloge staat dan op de wijzerplaat: een tik op het vlaggetje opent de app weer.
+        if (!rule.activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            shell("am start -n ${rule.activity.packageName}/${MainActivity::class.java.name} -f 0x20000000")
+        }
         rule.waitUntil("De gps gaat niet weer aan", 20_000) { send(place, 4f); model.fix != last }
         shell("svc power stayon true")
     }

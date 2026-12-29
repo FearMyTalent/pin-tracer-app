@@ -81,6 +81,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        // Oudere horloges gaan bij het dimmen naar de wijzerplaat. Kom je dan terug, dan is het scherm aan.
+        isAmbient = false
+    }
+
     private suspend fun play() = coroutineScope {
         launch { followWind() }
         gps.start()
