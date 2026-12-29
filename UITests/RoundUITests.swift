@@ -387,9 +387,6 @@ final class RoundUITests: XCTestCase {
 
         // Scorekaart: hole openen, sluiten, ronde afsluiten.
         tap(button("Totaal 3"))
-        // De strafslag van Jan op hole 1.
-        expect(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Strafslagen")).firstMatch)
-        try shot("scorekaart")
         tap(app.buttons["Kaart van jou"])
         expect(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Baanhandicap ")).firstMatch)
         try shot("mijnkaart")
@@ -397,6 +394,11 @@ final class RoundUITests: XCTestCase {
         tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "1, 5, 2")).firstMatch)
         expect(app.staticTexts["Slagen: 2"])
         tap(button("Totaal 3"))
+        // Onder de 18 holes: de strafslag van Jan op hole 1.
+        let penalties = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Strafslagen")).firstMatch
+        scroll(to: penalties)
+        expect(penalties)
+        try shot("scorekaart")
         tap(app.buttons["Sluit"])
         tap(button("Totaal 3"))
         tap(app.buttons["Ronde afsluiten"].firstMatch)
@@ -422,7 +424,8 @@ final class RoundUITests: XCTestCase {
     func testReturningHomeAfterMovingTheMap() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-demoHole", "6"]
+        // De andere test kan het eenvoudige scherm hebben aangezet.
+        app.launchArguments = ["-demoHole", "6", "-showsSimple", "NO"]
         app.launch()
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow While Using App"]
         if allow.waitForExistence(timeout: 5) { allow.tap() }
