@@ -353,6 +353,8 @@ struct HoleMap: UIViewRepresentable {
             view.layer.shadowOpacity = 1
             view.layer.shadowRadius = 2
             view.layer.shadowOffset = .zero
+            // Een tik op het richtpunt of de vlag blijft zo een tik op de kaart.
+            view.isUserInteractionEnabled = false
             if isFlag { view.centerOffset = CGPoint(x: symbol.size.width / 2, y: -symbol.size.height / 2) }
             return view
         }
@@ -401,7 +403,13 @@ struct HoleMap: UIViewRepresentable {
             // De tweede tik van een dubbeltik. Wachten of die komt, zou elke meting vertragen.
             guard Date().timeIntervalSince(lastTap.time) > 0.4 else { return }
             lastTap = (Date(), shown.target)
-            let c = map.convert(gesture.location(in: map), toCoordinateFrom: map)
+            let point = gesture.location(in: map)
+            // Een tik op het richtpunt zelf haalt de meting weg.
+            if let target = shown.target {
+                let old = map.convert(target.location, toPointTo: map)
+                if hypot(old.x - point.x, old.y - point.y) <= 24 { return shown.onTap(nil) }
+            }
+            let c = map.convert(point, toCoordinateFrom: map)
             shown.onTap(Coordinate(lat: c.latitude, lon: c.longitude))
         }
 

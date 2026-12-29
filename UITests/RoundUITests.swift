@@ -150,6 +150,11 @@ final class RoundUITests: XCTestCase {
         try shot("meten")
         measured.tap()
         XCTAssertTrue(measured.waitForNonExistence(timeout: 5))
+        // Nog een keer meten, en weghalen met een tik op het richtpunt.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.4)).tap()
+        expect(measured)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.41, dy: 0.405)).tap()
+        XCTAssertTrue(measured.waitForNonExistence(timeout: 5))
 
         // Plek vastzetten met een dubbeltik, losmaken, en de GPS opnieuw starten.
         let toGreen = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Midden green ")).firstMatch
@@ -191,6 +196,26 @@ final class RoundUITests: XCTestCase {
         expect(app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES %@", "(Bunker|Water), .* meter")).firstMatch)
 
         try shot("zonder")
+
+        // Eenvoudig scherm: groot getal, kaart open en dicht, en weer dicht bij een andere hole.
+        let meters = toGreen.label.prefix { $0 != "," }
+        tap(app.buttons["Info en instellingen"])
+        tap(app.switches["Eenvoudig scherm"].switches.firstMatch)
+        try shot("instelling")
+        tap(app.buttons["Sluit"])
+        expect(app.buttons["Kaart"])
+        XCTAssertEqual(toGreen.label, String(meters))
+        XCTAssertFalse(app.maps.firstMatch.exists)
+        try shot("eenvoudig")
+        tap(app.buttons["Kaart"])
+        expect(app.maps.firstMatch)
+        try shot("eenvoudigkaart")
+        tap(app.buttons["Groot getal"])
+        XCTAssertTrue(app.maps.firstMatch.waitForNonExistence(timeout: 5))
+        tap(app.buttons["Kaart"])
+        tap(app.buttons["Volgende hole"])
+        expect(app.buttons["Kaart"])
+        tap(app.buttons["Vorige hole"])
 
         // Scorekaart: hole openen, sluiten, ronde afsluiten.
         tap(button("Totaal 3"))

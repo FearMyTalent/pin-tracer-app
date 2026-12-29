@@ -4,6 +4,8 @@ import SwiftUI
 struct ChangelogScreen: View {
     private static let versions: [(number: String, date: String, changes: [String])] = [
         ("1.5", "29 december 2026", [
+            "Eenvoudig scherm: alleen de meters in het groot, je slagen en de scorekaart (aan te zetten bij Info en instellingen)",
+            "Een meting weghalen door op het witte richtpunt te tikken",
             "Versienummer op het beginscherm, met deze lijst",
             "Kopje op de scorekaart past weer op één regel",
         ]),

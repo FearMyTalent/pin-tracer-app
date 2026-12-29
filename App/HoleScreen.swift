@@ -14,17 +14,29 @@ struct HoleScreen: View {
     @AppStorage("showsClubs") private var showsClubs = true
     /// De clublijst op de kaart is uitgeklapt.
     @AppStorage("opensClubs") private var opensClubs = false
+    /// Alleen het getal, de slagen en de scorekaart.
+    @AppStorage("showsSimple") private var showsSimple = false
+    /// Op het eenvoudige scherm: de kaart staat open.
+    @State private var opensMap = false
     let round: Round
+
+    private var isSimple: Bool { showsSimple && !opensMap }
 
     var body: some View {
         if let hole = model.hole, let tee = hole.tees[round.tee] {
             let state = Display(model: model, hole: hole, tee: tee), advice = showsClubs ? state.advice : nil
             VStack(spacing: 0) {
-                map(hole, tee, state, advice)
-                    .overlay(alignment: .top) { header(hole) }
-                    .padding(.bottom, -HoleMap.panelOverlap)
+                if isSimple {
+                    simpleHeader(hole)
+                } else {
+                    map(hole, tee, state, advice)
+                        .overlay(alignment: .top) { header(hole) }
+                        .padding(.bottom, -HoleMap.panelOverlap)
+                        // Een kaart die net opengaat, heeft nog geen beeld van de hole.
+                        .onAppear { model.following = true }
+                }
                 VStack(spacing: 10) {
-                    distances(state, hole, advice?.club)
+                    if isSimple { bigNumber(state) } else { distances(state, hole, advice?.club) }
                     strokeCounter(hole)
                     navigation
                 }
@@ -37,6 +49,8 @@ struct HoleScreen: View {
             .background(Color.forest)
             // Groter past niet naast elkaar; de belangrijkste getallen zijn al groot.
             .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            .onChange(of: round.hole) { opensMap = false }
+            .onChange(of: showsSimple) { opensMap = false }
             .sheet(isPresented: $showsInfo) { InfoScreen() }
             .sheet(isPresented: $showsCard) { CardSheet(round: round) }
             .sheet(isPresented: $editsClubs) {
@@ -49,10 +63,57 @@ struct HoleScreen: View {
         }
     }
 
+    private var homeButton: some View {
+        Button { model.isPlaying = false } label: { roundIcon("house.fill") }
+            .accessibilityLabel("Naar het beginscherm")
+    }
+
+    private var infoButton: some View {
+        Button { showsInfo = true } label: { roundIcon("info") }
+            .accessibilityLabel("Info en instellingen")
+    }
+
+    private func simpleHeader(_ hole: Hole) -> some View {
+        HStack {
+            homeButton
+            Text("Hole \(hole.number)  ·  Par \(hole.par)").font(.title2.bold()).frame(maxWidth: .infinity)
+            infoButton
+        }
+        .padding(.horizontal, 10)
+        .padding(.bottom, 8)
+    }
+
+    /// De afstand tot het midden van de green, zo breed als het scherm toelaat.
+    private func bigNumber(_ state: Display) -> some View {
+        VStack(spacing: 0) {
+            VStack(spacing: 0) {
+                Text(state.green.map { "\($0.middle)" } ?? "–")
+                    .font(.system(size: 260, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.3)
+                Text("meter").font(.title.bold()).foregroundStyle(Color.caption)
+            }
+            .opacity(state.isStale ? 0.4 : 1)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(state.green.map { "Midden green \($0.middle) meter" } ?? "Afstand onbekend")
+            VStack(spacing: 10) {
+                if let notice = state.notice { noticeBar(notice, state) }
+                Button { opensMap = true } label: {
+                    Label("Kaart", systemImage: "map.fill")
+                        .font(.title3.bold())
+                        .foregroundStyle(Color.cream)
+                        .frame(maxWidth: .infinity, minHeight: 56)
+                        .background(Color.pine, in: .rect(cornerRadius: 22))
+                }
+            }
+        }
+    }
+
     private func header(_ hole: Hole) -> some View {
         HStack {
-            Button { model.isPlaying = false } label: { roundIcon("house.fill") }
-                .accessibilityLabel("Naar het beginscherm")
+            homeButton
             HStack(spacing: 12) {
                 Text("\(hole.number)")
                     .font(.title.bold())
@@ -75,8 +136,7 @@ struct HoleScreen: View {
             .padding(.horizontal, 8)
             .frame(height: 56)
             .background(Color.overPhoto, in: .rect(cornerRadius: 18))
-            Button { showsInfo = true } label: { roundIcon("info") }
-                .accessibilityLabel("Info en instellingen")
+            infoButton
         }
         .padding(.horizontal, 10)
     }
@@ -111,15 +171,20 @@ struct HoleScreen: View {
         .overlay {
             VStack(alignment: .trailing, spacing: 10) {
                 HStack(alignment: .top) {
-                    if let target = model.target {
-                        Button { model.target = nil } label: {
-                            Label(measure(model.reading, tee: tee, to: target).map { "\($0) m" } ?? "Geen GPS", systemImage: "xmark")
-                                .font(.title2.bold())
-                                .padding(.horizontal, 14)
-                                .frame(minHeight: 48)
-                                .background(Color.overPhoto, in: .capsule)
+                    VStack(alignment: .leading, spacing: 10) {
+                        if showsSimple {
+                            Button { opensMap = false } label: { pill("Groot getal", "chevron.left") }
                         }
-                        .accessibilityHint("Verwijdert de meting")
+                        if let target = model.target {
+                            Button { model.target = nil } label: {
+                                Label(measure(model.reading, tee: tee, to: target).map { "\($0) m" } ?? "Geen GPS", systemImage: "xmark")
+                                    .font(.title2.bold())
+                                    .padding(.horizontal, 14)
+                                    .frame(minHeight: 48)
+                                    .background(Color.overPhoto, in: .capsule)
+                            }
+                            .accessibilityHint("Verwijdert de meting")
+                        }
                     }
                     Spacer()
                     if showsClubs {
@@ -286,7 +351,7 @@ struct HoleScreen: View {
         return HStack {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Slagen").font(.title3.bold())
-                if let extra = round.extraStrokes(on: hole, of: model.course) {
+                if !isSimple, let extra = round.extraStrokes(on: hole, of: model.course) {
                     Text(points.map { "\(extra) extra, \(pointsText($0))" } ?? "\(extra) extra")
                         .font(.subheadline)
                         .foregroundStyle(Color.caption)
