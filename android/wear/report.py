@@ -10,6 +10,9 @@ for path in glob.glob("wear/build/outputs/androidTest-results/**/*.xml", recursi
         if fault is not None:
             print("\n".join((fault.text or "").splitlines()[:25]))
 
+for path in glob.glob("wear/build/outputs/connected_android_test_additional_output/**/*.txt", recursive=True):
+    print("TEST", os.path.basename(path), open(path).read())
+
 shots = glob.glob("wear/build/outputs/connected_android_test_additional_output/**/*.png", recursive=True)
 shots = sorted((s for s in shots if re.match(r"\d", os.path.basename(s))), key=lambda s: int(re.match(r"\d+", os.path.basename(s))[0]))
 if shots:

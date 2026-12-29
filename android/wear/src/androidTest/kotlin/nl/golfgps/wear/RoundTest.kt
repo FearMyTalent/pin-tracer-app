@@ -46,7 +46,6 @@ import nl.golfgps.core.points
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.BeforeClass
 import org.junit.Rule
 import org.junit.Test
@@ -181,17 +180,16 @@ class RoundTest {
         val place = hole.before(120.0)
         val middle = "Midden green ${greenDistances(place, hole.green).middle} meter"
         measureAt(place, middle)
-        assertTrue(measuresGps())
         shell("input keyevent KEYCODE_SLEEP")
-        rule.waitUntil("De gps blijft aan", 20_000) { Thread.sleep(200); !measuresGps() }
-        println("Gedimd in beeld: ${rule.activity.isAmbient}, ${rule.activity.lifecycle.currentState}")
+        Thread.sleep(5_000)
+        note("dimmen", "gedimd in beeld: ${rule.activity.isAmbient}, scherm: ${rule.activity.lifecycle.currentState}")
+        val last = model.fix
+        repeat(20) { send(place, 4f) }
+        assertEquals("De gps blijft aan", last, model.fix)
         shell("input keyevent KEYCODE_WAKEUP")
-        rule.waitUntil("De gps gaat niet weer aan", 20_000) { Thread.sleep(200); measuresGps() }
+        rule.waitUntil("De gps gaat niet weer aan", 20_000) { send(place, 4f); model.fix != last }
         shell("svc power stayon true")
     }
-
-    private fun measuresGps(): Boolean = shell("dumpsys location").decodeToString().lines()
-        .any { "Request[" in it && instrumentation.targetContext.packageName in it }
 
     /** Via Google Play-diensten zelf, met een bericht zoals de telefoon het stuurt. Een echte telefoon zit er niet aan vast. */
     @Test fun berichtVanDeTelefoon() {
@@ -236,6 +234,11 @@ class RoundTest {
 
     /** Stuurt metingen tot het scherm dit toont. */
     private fun measureAt(place: Coordinate, shown: String, accuracy: Float = 4f) = rule.waitUntil("Toont niet: $shown", 20_000) {
+        send(place, accuracy)
+        rule.onAllNodesWithContentDescription(shown).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    private fun send(place: Coordinate, accuracy: Float) {
         manager.setTestProviderLocation(GPS_PROVIDER, Location(GPS_PROVIDER).apply {
             latitude = place.lat
             longitude = place.lon
@@ -244,7 +247,12 @@ class RoundTest {
             elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
         })
         Thread.sleep(100)
-        rule.onAllNodesWithContentDescription(shown).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    private fun note(name: String, text: String) {
+        val folder = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
+        File(folder).mkdirs()
+        File(folder, "$name.txt").writeText(text)
     }
 
     private fun tap(name: String) = rule.onNodeWithContentDescription(name).performClick()

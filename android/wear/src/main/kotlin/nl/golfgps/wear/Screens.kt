@@ -50,8 +50,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.wear.compose.foundation.AmbientMode
-import androidx.wear.compose.foundation.AmbientTickEffect
 import androidx.wear.compose.foundation.BasicSwipeToDismissBox
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.ScalingLazyListScope
@@ -60,7 +58,6 @@ import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import androidx.wear.compose.foundation.pager.VerticalPager
 import androidx.wear.compose.foundation.pager.rememberPagerState
-import androidx.wear.compose.foundation.rememberAmbientModeManager
 import kotlinx.coroutines.launch
 import nl.golfgps.core.Course
 import nl.golfgps.core.Loop
@@ -88,11 +85,6 @@ private val Number.u: Dp @Composable get() = (toFloat() * LocalConfiguration.cur
 @Composable
 fun App(activity: MainActivity) {
     val model = activity.model
-    val manager = rememberAmbientModeManager()
-    val ambient = manager.currentAmbientMode is AmbientMode.Ambient
-    // Gedimd loopt er niets, alleen eens per minuut de klok.
-    manager.AmbientTickEffect { model.tick() }
-    LaunchedEffect(ambient) { activity.isAmbient = ambient }
     var picked by remember { mutableStateOf<Course?>(null) }
     val round = model.round
     if (activity.isAmbient && round != null) return Dimmed(round, model.now)

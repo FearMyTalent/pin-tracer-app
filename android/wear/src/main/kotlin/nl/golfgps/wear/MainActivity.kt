@@ -22,6 +22,7 @@ import androidx.core.app.NotificationCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.wear.ambient.AmbientLifecycleObserver
 import androidx.wear.ongoing.OngoingActivity
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -47,6 +48,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         model = Model(Model.COURSES.map { id -> Course.parse(assets.open("$id.geojson").bufferedReader().use { it.readText() }) }, filesDir)
         gps = Gps(this, model)
+        // Niet rememberAmbientModeManager van Compose: die laat de app op Wear OS 3 crashen.
+        lifecycle.addObserver(AmbientLifecycleObserver(this, object : AmbientLifecycleObserver.AmbientLifecycleCallback {
+            override fun onEnterAmbient(ambientDetails: AmbientLifecycleObserver.AmbientDetails) { isAmbient = true }
+            // Gedimd loopt er niets, alleen eens per minuut de klok.
+            override fun onUpdateAmbient() = model.tick()
+            override fun onExitAmbient() { isAmbient = false }
+        }))
         setContent { App(this) }
         lifecycleScope.launch {
             snapshotFlow { model.round != null }.collectLatest { plays ->

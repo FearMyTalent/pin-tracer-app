@@ -57,6 +57,7 @@ dependencies {
     // Play-diensten vragen een oude versie, en daarmee werkt het vragen om toestemming niet goed samen.
     constraints { implementation("androidx.fragment:fragment:1.8.9") }
     implementation("androidx.wear.compose:compose-foundation:1.7.2")
+    implementation("androidx.wear:wear:1.3.0")
     implementation("androidx.wear:wear-ongoing:1.1.1")
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit:${libs.versions.kotlin.get()}")
     androidTestImplementation(platform(libs.compose.bom))
