@@ -3,3 +3,7 @@
 local.properties
 *.jks
 *.keystore
+/uit/
+/shots/
+/scherm.xml
+/uitkomst.txt

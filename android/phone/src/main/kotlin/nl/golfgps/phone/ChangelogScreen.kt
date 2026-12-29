@@ -1,0 +1,43 @@
+package nl.golfgps.phone
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+
+private class Version(val number: String, val date: String, val changes: List<String>)
+
+/** Wat er per versie nieuw is. Nieuwe versie: bovenaan toevoegen en versionName in build.gradle.kts ophogen. */
+private val versions = listOf(
+    Version(
+        "0.9", "29 december 2026", listOf(
+            "Eerste versie voor Android, met alles uit versie 1.14 op de iPhone",
+            "Vijf banen met luchtfoto, bunkers, water en de helling van de greens. De kaart werkt zonder internet",
+            "Afstand tot voor, midden en achter op de green, of tot de vlag die je zelf verplaatst",
+            "Clubadvies met je eigen tas, om water en bunkers heen, en met de wind",
+            "Slagen, strafslagen, chips en putts, met Stableford en tot drie medespelers",
+            "Scorekaart delen als plaatje, notities per hole en een eenvoudig scherm",
+            "Je ronde blijft bewaard, ook als Android de app afsluit",
+        ),
+    ),
+)
+
+/** Zoals "0.9 (build 105)". */
+val currentVersion = "${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})"
+
+@Composable
+fun ChangelogScreen(onClose: () -> Unit) = Page("Wat is er nieuw", onClose) {
+    PageList {
+        for (version in versions) {
+            SectionTitle("Versie ${version.number}")
+            Block {
+                version.changes.forEachIndexed { index, change ->
+                    if (index > 0) Line()
+                    Text(change, Modifier.padding(16.dp, 12.dp))
+                }
+            }
+            SmallPrint(version.date)
+        }
+    }
+}

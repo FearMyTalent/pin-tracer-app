@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Pin Tracer</string>
+    <color name="forest">#142D24</color>
+    <style name="Theme.PinTracer" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/forest</item>
+    </style>
+</resources>

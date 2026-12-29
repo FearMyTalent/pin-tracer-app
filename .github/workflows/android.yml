@@ -1,7 +1,7 @@
 name: Android bouwen
 on:
   push:
-    paths: [android/**, App/Resources/**, .github/workflows/android.yml]
+    paths: [android/core/**, android/phone/**, android/gradle/**, android/*.kts, App/Resources/**, .github/workflows/android.yml]
   workflow_dispatch:
 permissions:
   contents: read
@@ -9,9 +9,9 @@ concurrency:
   group: android-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  core:
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: android
@@ -22,4 +22,75 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew :core:test
+      - name: Rekenregels testen
+        run: ./gradlew :core:test
+      - name: App bouwen
+        env:
+          ANDROID_SIGNING: ${{ secrets.ANDROID_SIGNING }}
+        run: |
+          [ -n "$ANDROID_SIGNING" ] || echo "::warning::Geen sleutel: deze APK is alleen om te testen"
+          ./gradlew :phone:testDebugUnitTest :phone:assembleRelease :phone:assembleDebug :phone:assembleDebugAndroidTest
+          mkdir uit
+          cp phone/build/outputs/apk/release/phone-release.apk uit/PinTracer.apk
+          ls -la uit
+          $(ls $ANDROID_HOME/build-tools/*/apksigner | tail -1) verify --print-certs uit/PinTracer.apk | grep -E "DN|SHA-256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PinTracer-apk
+          path: android/uit/PinTracer.apk
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: testbestanden
+          path: |
+            android/phone/build/outputs/apk/debug/phone-debug.apk
+            android/phone/build/outputs/apk/androidTest/debug/phone-debug-androidTest.apk
+          if-no-files-found: error
+          retention-days: 1
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: 28, profile: Nexus 5 }  # oud en klein
+          - { api: 36, profile: pixel_7 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: testbestanden
+          path: android/phone/build/outputs/apk
+      - name: Versnelling voor de nagebootste telefoon
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Op de knoppen tikken
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          profile: ${{ matrix.profile }}
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          working-directory: android
+          script: phone/test-on-emulator.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: beelden-${{ matrix.api }}
+          path: android/shots
+          retention-days: 7
+      - name: Schermafbeeldingen in het log  # Claude kan artefacten niet downloaden, het log wel
+        if: always()
+        working-directory: android
+        run: |
+          for f in shots/*.png; do
+            magick "$f" -resize 'x1000>' -quality 60 klein.jpg || convert "$f" -resize 'x1000>' -quality 60 klein.jpg
+            base64 -w 8000 klein.jpg | sed "s/^/SHOT $(basename "$f" .png) /"
+          done
