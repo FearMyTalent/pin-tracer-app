@@ -1,0 +1,112 @@
+name: App bouwen
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  test:
+    uses: ./.github/workflows/core.yml
+  build:
+    needs: test
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Project maken
+        run: |
+          xcodebuild -version
+          brew install xcodegen
+          xcodegen
+      - name: App voor iPhone bouwen
+        run: |
+          xcodebuild -project PinTracer.xcodeproj -scheme PinTracer -configuration Release \
+            -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} build
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/PinTracer.app Payload/
+          zip -qr PinTracer.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PinTracer-ipa
+          path: PinTracer.ipa
+          if-no-files-found: error
+          retention-days: 7
+      - name: Schermafbeelding maken
+        run: |
+          xcodebuild -project PinTracer.xcodeproj -scheme PinTracer -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build build
+          UDID=$(xcrun simctl list devices available | grep -E 'iPhone .*Pro Max' | tail -1 | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/PinTracer.app
+          xcrun simctl privacy "$UDID" grant location nl.golfgps.app
+          mkdir screenshots
+          shot() {  # naam, plek, startargumenten
+            local name=$1 place=$2; shift 2
+            xcrun simctl location "$UDID" set "$place"
+            xcrun simctl launch --terminate-running-process "$UDID" nl.golfgps.app "$@"
+            sleep 6
+            xcrun simctl spawn "$UDID" launchctl list | grep nl.golfgps.app  # faalt als de app is gecrasht
+            xcrun simctl io "$UDID" screenshot "screenshots/$name.png"
+          }
+          shot start 52.0,5.0 -demoHole 9 -demoStart YES
+          shot hole1 51.491289,5.409513 -demoHole 1
+          shot hole6 51.495807,5.405653 -demoHole 6
+          shot hole13 51.490796,5.413768 -demoHole 13
+          shot duke 51.7185,5.5638 -demoHole 9 -demoCourse the-duke
+          shot haverleij 52.0,5.0 -demoHole 16 -demoCourse haverleij
+          shot loonsche 52.0,5.0 -demoHole 7 -demoCourse loonsche-duynen
+          shot bontebij 52.0,5.0 -demoHole 4 -demoCourse bonte-bij -tee blue
+          shot thuis 52.0,5.0 -demoHole 9 -tee blue
+          shot wissel 52.1,5.1 -demoHole 14 -demoNext YES
+          shot green 51.495807,5.405653 -demoHole 6 -demoGreen YES
+          shot club 51.495807,5.405653 -demoHole 6 -demoClub 8i -opensClubs YES
+          # Blijft de GPS metingen geven: stilstaand, lopend, en lopend na de knop GPS?
+          shot stil 51.495807,5.405653 -demoHole 6
+          sleep 20; xcrun simctl io "$UDID" screenshot screenshots/stil.png
+          for name in lopend gpsopnieuw; do
+            xcrun simctl location "$UDID" start --speed=1.4 51.495807,5.405653 51.496800,5.405000
+            reset=NO; [ $name = gpsopnieuw ] && reset=YES
+            xcrun simctl launch --terminate-running-process "$UDID" nl.golfgps.app -demoHole 6 -demoReset $reset
+            sleep 25; xcrun simctl io "$UDID" screenshot "screenshots/$name.png"
+          done
+          xcrun simctl location "$UDID" clear
+          shot kaart 51.495807,5.405653 -demoHole 6 -demoCard YES
+          shot info 51.495807,5.405653 -demoHole 6 -demoInfo YES
+          shot clubs 51.495807,5.405653 -demoHole 6 -demoClubs YES
+          shot hindernissen 51.491289,5.409513 -demoHole 1 -showsHazards YES
+          shot wedstrijd 51.490796,5.413768 -demoHole 13 -showsHazards YES -showsClubs NO
+          xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
+          shot groteletter 51.491289,5.409513 -demoHole 9 -showsHazards YES -opensClubs YES
+          xcrun simctl ui "$UDID" content_size large
+          xcrun simctl privacy "$UDID" revoke location nl.golfgps.app
+          shot geenlocatie 51.495807,5.405653 -demoHole 6
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+      - name: Op de knoppen tikken
+        run: |
+          xcrun simctl uninstall "$UDID" nl.golfgps.app  # begin met een lege app
+          # Zonder nieuwe metingen toont de app na 10 seconden terecht "Zoekt GPS". Een echte iPhone blijft meten.
+          while true; do
+            for lon in 5.4095130 5.4095131; do xcrun simctl location "$UDID" set 51.491289,$lon; sleep 2; done
+          done &
+          trap "kill $!" EXIT
+          xcodebuild -project PinTracer.xcodeproj -scheme PinTracer -configuration Debug \
+            -destination "id=$UDID" -derivedDataPath build test
+      - name: Beelden van de tiktest
+        if: always()
+        run: for f in /tmp/pintracer-*.png; do cp "$f" "screenshots/tik$(basename "$f" .png | cut -d- -f2).png"; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: screenshots
+          if-no-files-found: error
+          retention-days: 7
+      - name: Schermafbeeldingen in het log  # Claude kan artefacten niet downloaden, het log wel
+        if: always()
+        run: |
+          for f in screenshots/*.png; do
+            sips -s format jpeg -s formatOptions 60 -Z 1000 "$f" --out klein.jpg >/dev/null
+            # In stukken: het log laat heel lange regels weg.
+            base64 -i klein.jpg | tr -d '\n' | fold -w 8000 | sed "s/^/SHOT $(basename "$f" .png) /"
+            echo
+          done

@@ -1,0 +1,461 @@
+import GolfCore
+import MapKit
+import SwiftUI
+
+struct HoleMap: UIViewRepresentable {
+    let course: Course
+    let hole: Hole
+    let tee: Coordinate
+    let hazards: [Hazard]
+    /// De bogen om de 50 meter.
+    let showsLines: Bool
+    /// Beginpunt van het beeld en van de meetlijn. Verouderd: wel voor het beeld, niet om te meten.
+    let position: Coordinate?
+    let isStale: Bool
+    let target: Coordinate?
+    let club: Club?
+    let closeUp: Bool
+    /// De speler heeft zijn plek zelf aangewezen: verberg de GPS-stip.
+    let isLocked: Bool
+    /// Een eigen stip bij het pijltje, want op die plek staat geen GPS-stip.
+    let showsDot: Bool
+    @Binding var following: Bool
+    let onTap: (Coordinate?) -> Void
+    let onDoubleTap: (Coordinate) -> Void
+
+    /// Hoogte van de balk die boven over de kaart ligt, onder de statusbalk.
+    static let headerHeight: CGFloat = 72
+    /// Zo ver ligt het paneel onderin over de kaart heen.
+    static let panelOverlap: CGFloat = 28
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> MKMapView {
+        let map = MKMapView()
+        let coordinator = context.coordinator
+        map.delegate = coordinator
+        map.showsUserLocation = true
+        map.tintColor = .systemBlue
+        map.showsCompass = false
+        map.isPitchEnabled = false
+        map.backgroundColor = UIColor(.forest)
+        // De kaart loopt door achter de statusbalk. `frame` houdt daar zelf rekening mee.
+        map.insetsLayoutMarginsFromSafeArea = false
+        map.layoutMargins = UIEdgeInsets(top: 8, left: 8, bottom: 8 + Self.panelOverlap, right: 8)
+        let area = course.holes.flatMap(\.line).reduce(MKMapRect.null) {
+            $0.union(MKMapRect(origin: MKMapPoint($1.location), size: MKMapSize(width: 1, height: 1)))
+        }
+        let meter = MKMapPointsPerMeterAtLatitude(tee.lat)
+        // Dichterbij dan dit is de foto (25 cm per punt) alleen nog wazig, verder weg dan de hele baan valt er niets te zien.
+        map.cameraZoomRange = MKMapView.CameraZoomRange(
+            minCenterCoordinateDistance: 100, maxCenterCoordinateDistance: max(2000, 4 * max(area.width, area.height) / meter))
+        // Met ruimte eromheen, anders verschuift het beeld van een hole aan de rand.
+        map.cameraBoundary = MKMapView.CameraBoundary(mapRect: area.insetBy(dx: -50 * meter, dy: -50 * meter))
+        map.addOverlay(Photo(), level: .aboveLabels)
+
+        let double = UITapGestureRecognizer(target: coordinator, action: #selector(Coordinator.doubleTapped))
+        double.numberOfTapsRequired = 2
+        double.delegate = coordinator
+        map.addGestureRecognizer(double)
+        let single = UITapGestureRecognizer(target: coordinator, action: #selector(Coordinator.tapped))
+        map.addGestureRecognizer(single)
+        for gesture in [UIPanGestureRecognizer(), UIPinchGestureRecognizer(), UIRotationGestureRecognizer()] {
+            gesture.addTarget(coordinator, action: #selector(Coordinator.moved))
+            gesture.delegate = coordinator
+            map.addGestureRecognizer(gesture)
+        }
+        return map
+    }
+
+    func updateUIView(_ map: MKMapView, context: Context) { context.coordinator.update(map, to: self) }
+
+    /// Waar het beeld begint: bij de speler, of bij de tee als die niet op deze hole is.
+    fileprivate var start: Coordinate {
+        let green = centroid(hole.green)
+        guard let position, distance(position, green) < distance(tee, green) + 50 else { return tee }
+        return position
+    }
+
+    /// Van `start` tot en met de green in beeld, of alleen de green. De green ligt boven.
+    fileprivate func frame(_ map: MKMapView) {
+        let green = centroid(hole.green), start = start
+        let toGo = distance(start, green)
+        let heading = bearing(from: start, to: green)
+        // Een dogleg hoort in beeld, het stuk dat je al gespeeld hebt niet.
+        let ahead = hole.line.filter { distance($0, green) < toGo }
+        let points = (closeUp ? hole.green : hole.green + ahead + [start]).map { MKMapPoint($0.location) }
+
+        let a = heading * .pi / 180
+        let side = points.map { $0.x * cos(a) + $0.y * sin(a) }
+        let up = points.map { $0.x * sin(a) - $0.y * cos(a) }
+        let margin = 12 * MKMapPointsPerMeterAtLatitude(tee.lat)
+        // De hole past in het vrije stuk: naast de clubs, onder de kop en boven de melding onderin.
+        let width = Double(map.bounds.width), height = Double(map.bounds.height)
+        let top = Double((map.window?.safeAreaInsets.top ?? 0) + Self.headerHeight)
+        let bottom = Double(Self.panelOverlap + 64), right = 76.0
+        let across = side.max()! - side.min()! + 2 * margin, along = up.max()! - up.min()! + 2 * margin
+        let scale = max(across / (width - right), along / (height - top - bottom))
+        let s = (side.min()! + side.max()! + right * scale) / 2
+        let f = (up.min()! + up.max()! + (top - bottom) * scale) / 2
+        let center = MKMapPoint(x: s * cos(a) + f * sin(a), y: s * sin(a) - f * cos(a))
+        let w = width * scale, h = height * scale
+        let rect = MKMapRect(x: center.x - w / 2, y: center.y - h / 2, width: w, height: h)
+        // Eerst recht naar het noorden passend maken, daarna om hetzelfde midden draaien.
+        // Steeds een nieuwe camera: een draaiing op de bestaande gaat bij de tweede keer verloren.
+        func look(from distance: Double, heading: Double) {
+            map.setCamera(
+                MKMapCamera(lookingAtCenter: center.coordinate, fromDistance: distance, pitch: 0, heading: heading), animated: false)
+        }
+        look(from: 1000, heading: 0)
+        map.setVisibleMapRect(rect, animated: false)
+        look(from: map.camera.centerCoordinateDistance, heading: heading)
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, MKMapViewDelegate, UIGestureRecognizerDelegate {
+        private var shown: HoleMap
+        private var drawnHole = 0
+        private var drawnHazards = 0
+        private var hazardSigns: [MKPointAnnotation] = []
+        private var framed: Frame?
+        private var measurement: [any MKOverlay] = []
+        private var measured: [Coordinate?] = []
+        private var marks: [any MKOverlay] = []
+        private var markLabels: [MKPointAnnotation] = []
+        private var marked: (hole: Int, origin: Coordinate?, club: Club?, lines: Bool)?
+        private let pin = MKPointAnnotation()
+        private let flag = MKPointAnnotation()
+        private let aim = MKPointAnnotation()
+        private var direction = 0.0
+        private var hasDot = false
+        private var lastTap = (time: Date.distantPast, before: Coordinate?.none)
+
+        private struct Frame { let hole: Int; let closeUp: Bool; let start: Coordinate; let size: CGSize }
+
+        init(_ view: HoleMap) { shown = view }
+
+        func update(_ map: MKMapView, to view: HoleMap) {
+            shown = view
+            // Bij het openen heeft de kaart nog geen afmeting: probeer het na de opmaak opnieuw.
+            if map.bounds.isEmpty { Task { frameIfNeeded(map) } }
+            // De vormen liggen vast, dus het aantal zegt genoeg over welke soorten er aan staan.
+            if drawnHole != view.hole.number || drawnHazards != view.hazards.count {
+                drawnHole = view.hole.number
+                drawnHazards = view.hazards.count
+                // De lijnen horen boven de vlakken: teken ze straks opnieuw.
+                marked = nil
+                measured = []
+                map.removeOverlays(map.overlays.filter { $0 is MKPolygon || $0 is MKMultiPolygon })
+                // Een vlak per soort: tientallen losse vlakken maken de kaart traag.
+                for kind in [HazardKind.bunker, .water] {
+                    let shapes = MKMultiPolygon(view.hazards.filter { $0.kind == kind }.map { polygon($0.outline, "") })
+                    shapes.title = kind.rawValue
+                    map.addOverlay(shapes, level: .aboveLabels)
+                }
+                map.removeAnnotations(hazardSigns)
+                hazardSigns = view.hazards.map { hazard in
+                    let sign = MKPointAnnotation(), middle = centroid(hazard.outline), green = centroid(view.hole.green)
+                    // Bij een kromme sloot ligt het midden op het land: neem dan de oever het dichtst bij de green.
+                    let place = contains(hazard.outline, middle)
+                        ? middle : hazard.outline.min { distance($0, green) < distance($1, green) } ?? middle
+                    sign.coordinate = place.location
+                    sign.title = hazard.kind == .water ? "Water" : "Bunker"
+                    return sign
+                }
+                map.addAnnotations(hazardSigns)
+                map.addOverlay(polygon(view.hole.green, "green"), level: .aboveLabels)
+                flag.coordinate = centroid(view.hole.green).location
+                map.addAnnotation(flag)
+            }
+            drawAim(map)
+            drawMarks(map)
+            drawMeasurement(map)
+            frameIfNeeded(map)
+        }
+
+        /// Pijltje bij de plek waar je vanaf slaat, in de speelrichting van de hole.
+        private func drawAim(_ map: MKMapView) {
+            if map.showsUserLocation == shown.isLocked { map.showsUserLocation = !shown.isLocked }
+            // Op de green is er geen speelrichting meer.
+            guard let place = shown.position, !contains(shown.hole.green, place) else { return map.removeAnnotation(aim) }
+            if hasDot != shown.showsDot {
+                hasDot = shown.showsDot
+                map.removeAnnotation(aim)
+            }
+            direction = playDirection(from: place, hole: shown.hole)
+            aim.coordinate = place.location
+            map.addAnnotation(aim)
+            turnAim(map)
+        }
+
+        private func turnAim(_ map: MKMapView) {
+            map.view(for: aim)?.subviews.first?.transform = CGAffineTransform(
+                rotationAngle: (direction - map.camera.heading) * .pi / 180)
+        }
+
+        func mapViewDidChangeVisibleRegion(_ mapView: MKMapView) { turnAim(mapView) }
+
+        private func aimView(_ map: MKMapView) -> MKAnnotationView {
+            let view = MKAnnotationView(annotation: aim, reuseIdentifier: nil)
+            let size = CGSize(width: 84, height: 84), hasDot = hasDot
+            // De punt wijst omhoog; `turnAim` draait het geheel om het midden.
+            let picture = UIImageView(image: UIGraphicsImageRenderer(size: size).image { _ in
+                let arrow = UIBezierPath()
+                arrow.move(to: CGPoint(x: 42, y: 4))
+                arrow.addLine(to: CGPoint(x: 53, y: 25))
+                arrow.addLine(to: CGPoint(x: 42, y: 19))
+                arrow.addLine(to: CGPoint(x: 31, y: 25))
+                arrow.close()
+                arrow.lineJoinStyle = .round
+                let shapes = hasDot ? [arrow, UIBezierPath(ovalIn: CGRect(x: 34, y: 34, width: 16, height: 16))] : [arrow]
+                for shape in shapes {
+                    shape.lineWidth = 4
+                    UIColor(.forest).setStroke()
+                    shape.stroke()
+                    UIColor(.cream).setFill()
+                    shape.fill()
+                }
+            })
+            picture.transform = CGAffineTransform(rotationAngle: (direction - map.camera.heading) * .pi / 180)
+            view.frame.size = size
+            view.addSubview(picture)
+            view.displayPriority = .required
+            view.zPriority = .max
+            view.isUserInteractionEnabled = false
+            view.isAccessibilityElement = true
+            view.accessibilityLabel = "Speelrichting"
+            return view
+        }
+
+        private func drawMarks(_ map: MKMapView) {
+            let origin = shown.isStale ? nil : shown.position
+            // Pas na 3 m opnieuw tekenen, anders knipperen de lijnen bij elke GPS-meting.
+            if let marked, marked.hole == shown.hole.number, marked.club == shown.club, marked.lines == shown.showsLines {
+                if marked.origin == origin { return }
+                if let old = marked.origin, let origin, distance(old, origin) < 3 { return }
+            }
+            marked = (shown.hole.number, origin, shown.club, shown.showsLines)
+            map.removeOverlays(marks)
+            map.removeAnnotations(markLabels)
+            let new = !shown.showsLines ? [] : origin.map { distanceMarks(from: $0, hole: shown.hole) } ?? []
+            marks = new.map { mark in
+                let line = MKPolyline(coordinates: mark.arc.map(\.location), count: mark.arc.count)
+                line.title = "mark"
+                return line
+            }
+            markLabels = new.map { mark in
+                let label = MKPointAnnotation()
+                label.coordinate = mark.arc[0].location
+                label.title = "\(mark.meters) m"
+                return label
+            }
+            if let origin, let club = shown.club {
+                let mark = distanceMark(club.meters, from: origin, hole: shown.hole)
+                let line = MKPolyline(coordinates: mark.arc.map(\.location), count: mark.arc.count)
+                line.title = "club"
+                marks.append(line)
+                let label = MKPointAnnotation()
+                label.coordinate = mark.arc.last!.location
+                label.title = "\(club.name) \(club.meters) m"
+                label.subtitle = "club"
+                markLabels.append(label)
+            }
+            map.addOverlays(marks, level: .aboveLabels)
+            map.addAnnotations(markLabels)
+        }
+
+        private func frameIfNeeded(_ map: MKMapView) {
+            guard shown.following else { return framed = nil }
+            guard !map.bounds.isEmpty else { return }
+            let frame = Frame(hole: shown.hole.number, closeUp: shown.closeUp, start: shown.start, size: map.bounds.size)
+            // Pas na 15 m lopen opnieuw inzoomen, anders beweegt de kaart bij elke GPS-meting.
+            if let framed, framed.hole == frame.hole, framed.closeUp == frame.closeUp, framed.size == frame.size,
+               distance(framed.start, frame.start) < 15 { return }
+            framed = frame
+            shown.frame(map)
+        }
+
+        private func polygon(_ ring: [Coordinate], _ title: String) -> MKPolygon {
+            let shape = MKPolygon(coordinates: ring.map(\.location), count: ring.count)
+            shape.title = title
+            return shape
+        }
+
+        private func drawMeasurement(_ map: MKMapView) {
+            let origin = shown.isStale ? nil : shown.position
+            guard measured != [origin, shown.target] else { return }
+            measured = [origin, shown.target]
+            map.removeOverlays(measurement)
+            measurement = []
+            guard let target = shown.target else { return map.removeAnnotation(pin) }
+            pin.coordinate = target.location
+            map.addAnnotation(pin)
+            if let origin {
+                let line = MKPolyline(coordinates: [origin.location, target.location], count: 2)
+                measurement = [line]
+                map.addOverlay(line, level: .aboveLabels)
+            }
+        }
+
+        func mapView(_ mapView: MKMapView, rendererFor overlay: any MKOverlay) -> MKOverlayRenderer {
+            if overlay is Photo { return PhotoRenderer(overlay: overlay) }
+            if let line = overlay as? MKPolyline {
+                let renderer = MKPolylineRenderer(polyline: line)
+                renderer.strokeColor = line.title == "club" ? UIColor(.cream) : line.title == "mark" ? UIColor(.photoGold) : .white
+                renderer.lineWidth = line.title == "club" ? 4 : 2
+                return renderer
+            }
+            let renderer: MKOverlayPathRenderer =
+                if let shapes = overlay as? MKMultiPolygon { MKMultiPolygonRenderer(multiPolygon: shapes) } else { MKPolygonRenderer(overlay: overlay) }
+            let isGreen = overlay.title == "green"
+            let color = isGreen ? .white : overlay.title == HazardKind.water.rawValue ? UIColor(.water) : UIColor(.photoGold)
+            renderer.strokeColor = color
+            renderer.lineWidth = isGreen ? 4 : 2.5
+            renderer.fillColor = color.withAlphaComponent(0.25)
+            return renderer
+        }
+
+        func mapView(_ mapView: MKMapView, viewFor annotation: any MKAnnotation) -> MKAnnotationView? {
+            if let label = annotation as? MKPointAnnotation, markLabels.contains(label) { return markView(label) }
+            if let sign = annotation as? MKPointAnnotation, hazardSigns.contains(sign) { return signView(sign) }
+            if annotation === aim { return aimView(mapView) }
+            guard annotation === pin || annotation === flag else { return nil }
+            let view = MKAnnotationView(annotation: annotation, reuseIdentifier: nil)
+            let isFlag = annotation === flag
+            let symbol = UIImage(
+                systemName: isFlag ? "flag.fill" : "scope",
+                withConfiguration: UIImage.SymbolConfiguration(pointSize: isFlag ? 26 : 28, weight: .bold))!
+            // Als gewone afbeelding, want de kaart tekent een symbool altijd zwart.
+            view.image = UIGraphicsImageRenderer(size: symbol.size).image { _ in
+                symbol.withTintColor(isFlag ? UIColor(.photoGold) : .white, renderingMode: .alwaysOriginal).draw(at: .zero)
+            }
+            view.layer.shadowOpacity = 1
+            view.layer.shadowRadius = 2
+            view.layer.shadowOffset = .zero
+            if isFlag { view.centerOffset = CGPoint(x: symbol.size.width / 2, y: -symbol.size.height / 2) }
+            return view
+        }
+
+        private func signView(_ sign: MKPointAnnotation) -> MKAnnotationView {
+            let view = MKAnnotationView(annotation: sign, reuseIdentifier: nil)
+            let isWater = sign.title == "Water"
+            let colors = isWater ? [UIColor.white, .systemBlue] : [UIColor(.forest), UIColor(.photoGold)]
+            let symbol = UIImage(
+                systemName: isWater ? "drop.circle.fill" : "b.circle.fill",
+                withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .bold)
+                    .applying(UIImage.SymbolConfiguration(paletteColors: colors)))
+            view.image = symbol.map { symbol in UIGraphicsImageRenderer(size: symbol.size).image { _ in symbol.draw(at: .zero) } }
+            // Liggen er veel bij elkaar, dan verbergt de kaart er een paar. De rand blijft altijd staan.
+            view.displayPriority = .defaultLow
+            view.collisionMode = .circle
+            view.isUserInteractionEnabled = false
+            return view
+        }
+
+        private func markView(_ annotation: MKPointAnnotation) -> MKAnnotationView {
+            let view = MKAnnotationView(annotation: annotation, reuseIdentifier: nil)
+            let isClub = annotation.subtitle == "club"
+            let label = UILabel()
+            label.text = annotation.title
+            label.font = .systemFont(ofSize: 15, weight: .bold)
+            label.textColor = isClub ? UIColor(.cream) : UIColor(.photoGold)
+            label.textAlignment = .center
+            label.backgroundColor = UIColor(.overPhoto)
+            label.layer.cornerRadius = 6
+            label.clipsToBounds = true
+            label.frame.size = CGSize(width: label.intrinsicContentSize.width + 10, height: 22)
+            view.frame.size = label.frame.size
+            view.addSubview(label)
+            // Naast de lijn, zodat het getal niet over de fairway valt. De club rechts, de meters links.
+            view.centerOffset.x = (isClub ? 1 : -1) * label.frame.width / 2
+            // Anders verbergt de kaart getallen die dicht bij elkaar staan.
+            view.displayPriority = .required
+            // Een tik op het getal blijft zo een tik op de kaart.
+            view.isUserInteractionEnabled = false
+            return view
+        }
+
+        @objc func tapped(_ gesture: UITapGestureRecognizer) {
+            guard let map = gesture.view as? MKMapView else { return }
+            // De tweede tik van een dubbeltik. Wachten of die komt, zou elke meting vertragen.
+            guard Date().timeIntervalSince(lastTap.time) > 0.4 else { return }
+            lastTap = (Date(), shown.target)
+            let c = map.convert(gesture.location(in: map), toCoordinateFrom: map)
+            shown.onTap(Coordinate(lat: c.latitude, lon: c.longitude))
+        }
+
+        @objc func doubleTapped(_ gesture: UITapGestureRecognizer) {
+            guard let map = gesture.view as? MKMapView else { return }
+            let c = map.convert(gesture.location(in: map), toCoordinateFrom: map)
+            framed = nil
+            // De eerste tik heeft al een punt gemeten: zet dat terug.
+            shown.onTap(lastTap.before)
+            shown.onDoubleTap(Coordinate(lat: c.latitude, lon: c.longitude))
+        }
+
+        @objc func moved(_ gesture: UIGestureRecognizer) {
+            if gesture.state == .began { shown.following = false }
+        }
+
+        func gestureRecognizer(_ a: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith b: UIGestureRecognizer) -> Bool {
+            !(a is UITapGestureRecognizer)
+        }
+
+        /// De dubbeltik van de kaart zelf zou inzoomen: die wacht op de onze en gaat dus nooit af.
+        func gestureRecognizer(_ a: UIGestureRecognizer, shouldBeRequiredToFailBy b: UIGestureRecognizer) -> Bool {
+            a is UITapGestureRecognizer && (b as? UITapGestureRecognizer)?.numberOfTapsRequired == 2
+        }
+    }
+}
+
+/// Luchtfoto uit de app zelf. Buiten de foto is de kaart groen.
+private final class Photo: NSObject, MKOverlay {
+    let boundingMapRect = MKMapRect.world
+    let coordinate = MKMapPoint(x: MKMapRect.world.midX, y: MKMapRect.world.midY).coordinate
+    let canReplaceMapContent = true
+}
+
+/// Tekent de foto direct uit de bestanden. Met MKTileOverlay bleef de kaart in 4 van de 14 keer leeg:
+/// de tegels waren dan geladen, maar MapKit tekende ze niet.
+private final class PhotoRenderer: MKOverlayRenderer {
+    // NSCache mag vanaf elke thread. Zonder dit leest en ontcijfert de kaart dezelfde foto's steeds opnieuw.
+    private nonisolated(unsafe) static let tiles: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 200  // ongeveer 50 MB
+        return cache
+    }()
+
+    private nonisolated static func tile(_ path: String) -> UIImage? {
+        if let known = tiles.object(forKey: path as NSString) { return known }
+        guard let file = Bundle.main.resourceURL?.appending(path: path), let image = UIImage(contentsOfFile: file.path) else { return nil }
+        let ready = image.preparingForDisplay() ?? image
+        tiles.setObject(ready, forKey: path as NSString)
+        return ready
+    }
+
+    // MapKit roept dit aan op achtergrondthreads.
+    nonisolated override func draw(_ mapRect: MKMapRect, zoomScale: MKZoomScale, in context: CGContext) {
+        // Een tegel is 256 beeldpunten breed. Op niveau 20 is dat precies een beeldpunt per kaartpunt.
+        let sharpest = 20 + Int(log2(zoomScale * contentScaleFactor).rounded(.up))
+        let z = min(19, max(14, sharpest))
+        let side = MKMapRect.world.width / Double(1 << z)
+
+        UIGraphicsPushContext(context)
+        defer { UIGraphicsPopContext() }
+        // Anders blijven er dunne naden tussen de tegels.
+        context.setShouldAntialias(false)
+        // Anders schijnt buiten de foto de kaart van Apple erdoor.
+        UIColor(red: 0.078, green: 0.176, blue: 0.141, alpha: 1).setFill()
+        UIRectFill(rect(for: mapRect))
+        for x in Int(mapRect.minX / side)...Int(mapRect.maxX / side) {
+            for y in Int(mapRect.minY / side)...Int(mapRect.maxY / side) {
+                guard let tile = Self.tile("tiles/\(z)/\(x)/\(y).jpg") else { continue }
+                tile.draw(in: rect(for: MKMapRect(x: Double(x) * side, y: Double(y) * side, width: side, height: side)))
+            }
+        }
+    }
+}
+
+extension Coordinate {
+    var location: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: lat, longitude: lon) }
+}

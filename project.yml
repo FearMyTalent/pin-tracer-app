@@ -1,0 +1,51 @@
+name: PinTracer
+options:
+  developmentLanguage: nl
+  deploymentTarget:
+    iOS: "26.0"
+packages:
+  GolfCore:
+    path: GolfCore
+targets:
+  PinTracer:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+        excludes: [Resources/tiles]
+      - path: App/Resources/tiles
+        type: folder  # houdt de mappen z/x/y in stand
+    dependencies:
+      - package: GolfCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: nl.golfgps.app  # niet wijzigen: anders komt er een tweede app op de iPhone
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "6.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Pin Tracer
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Pin Tracer gebruikt je locatie om de afstand tot de green te berekenen. Je locatie blijft op je iPhone.
+  PinTracerUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: PinTracer
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: nl.golfgps.app.uitests
+        SWIFT_VERSION: "6.0"
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  PinTracer:
+    build:
+      targets:
+        PinTracer: all
+    test:
+      targets: [PinTracerUITests]

@@ -1,0 +1,124 @@
+import GolfCore
+import CoreText
+import SwiftUI
+
+extension Color {
+    static let forest = Color(red: 0.078, green: 0.176, blue: 0.141)
+    /// Bijschriften op crème. Het gewone grijs is in de zon te licht.
+    static let caption = Color.forest.opacity(0.75)
+    static let pine = Color(red: 0.157, green: 0.329, blue: 0.263)
+    static let sage = Color(red: 0.663, green: 0.725, blue: 0.635)
+    static let cream = Color(red: 0.969, green: 0.961, blue: 0.937)
+    /// Alleen voor vlakken met donkere tekst en voor sierlijnen.
+    static let gold = Color(red: 0.718, green: 0.608, blue: 0.388)
+    /// Lichter goud: het gewone goud valt weg op de luchtfoto.
+    static let photoGold = Color(red: 0.98, green: 0.85, blue: 0.55)
+    /// Rand om het water op de luchtfoto.
+    static let water = Color(red: 0.35, green: 0.72, blue: 1)
+    /// Knoppen op de luchtfoto. Bijna dicht, zodat ze in de zon leesbaar blijven.
+    static let overPhoto = Color.forest.opacity(0.9)
+}
+
+/// Cormorant Garamond, zie Fonts/OFL.txt. Alleen voor titels: de cijfers springen in dit lettertype.
+extension Font {
+    static func serif(_ size: CGFloat) -> Font { .custom("CormorantGaramond-SemiBold", size: size, relativeTo: .title) }
+
+    @MainActor static func prepare() {
+        if let file = Bundle.main.url(forResource: "CormorantGaramond-SemiBold", withExtension: "ttf") {
+            CTFontManagerRegisterFontsForURL(file as CFURL, .process, nil)
+        }
+        let bar = UINavigationBarAppearance(), cream = UIColor(Color.cream)
+        // Dicht, anders schuiven de crème vlakken achter de crème titel.
+        bar.configureWithOpaqueBackground()
+        bar.backgroundColor = UIColor(Color.forest)
+        bar.shadowColor = .clear
+        if let large = UIFont(name: "CormorantGaramond-SemiBold", size: 40), let small = UIFont(name: "CormorantGaramond-SemiBold", size: 24) {
+            bar.largeTitleTextAttributes = [.font: large, .foregroundColor: cream]
+            bar.titleTextAttributes = [.font: small, .foregroundColor: cream]
+        }
+        UINavigationBar.appearance().standardAppearance = bar
+        UINavigationBar.appearance().scrollEdgeAppearance = bar
+    }
+}
+
+/// Kop boven een blok, met een gouden lijn ernaast.
+struct SectionTitle: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(text.uppercased())
+                .font(.footnote.weight(.semibold))
+                .tracking(2)
+                .foregroundStyle(Color.cream)
+                .fixedSize()
+                .accessibilityLabel(text)
+            Rectangle().fill(Color.gold.opacity(0.7)).frame(height: 1)
+        }
+        .padding(.bottom, 2)
+    }
+}
+
+extension Tee {
+    var color: Color {
+        switch self {
+        case .white: .white
+        case .yellow: .yellow
+        case .blue: .blue
+        case .red: .red
+        case .orange: .orange
+        }
+    }
+}
+
+extension View {
+    /// Achtergrond van alle lijsten: bosgroen met hoogtelijnen.
+    func forestList() -> some View {
+        scrollContentBackground(.hidden).background {
+            Color.forest
+                .overlay { Image("contours").resizable().scaledToFill().opacity(0.09).accessibilityHidden(true) }
+                .clipped()
+                .ignoresSafeArea()
+        }
+    }
+
+    /// Donkere tekst op een crème vlak, terwijl de app zelf donker blijft.
+    func onCream() -> some View {
+        foregroundStyle(Color.forest).tint(.pine).environment(\.colorScheme, .light)
+    }
+
+    /// Een blok in een lijst.
+    func creamRows() -> some View { listRowBackground(Color.cream).onCream() }
+}
+
+struct TeePicker: View {
+    let tees: [Tee]
+    @Binding var tee: Tee
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(tees, id: \.self) { option in
+                let isChosen = option == tee
+                Button { tee = option } label: {
+                    VStack(spacing: 6) {
+                        Circle().fill(option.color)
+                            .stroke(Color.forest.opacity(0.3), lineWidth: 1)
+                            .frame(width: 30, height: 30)
+                            .padding(5)
+                            .overlay { Circle().stroke(isChosen ? Color.pine : .clear, lineWidth: 3) }
+                        Text(option.label).font(.subheadline.weight(isChosen ? .bold : .regular))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(option.label)
+                .accessibilityAddTraits(isChosen ? .isSelected : [])
+            }
+        }
+        .padding(.vertical, 6)
+    }
+}

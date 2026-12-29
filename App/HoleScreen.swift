@@ -1,0 +1,420 @@
+import GolfCore
+import SwiftUI
+
+struct HoleScreen: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openURL) private var openURL
+    @State private var showsCard = UserDefaults.standard.bool(forKey: "demoCard")
+    @State private var editsClubs = UserDefaults.standard.bool(forKey: "demoClubs")
+    @State private var showsInfo = UserDefaults.standard.bool(forKey: "demoInfo")
+    @AppStorage("showsBunkers") private var showsBunkers = true
+    @AppStorage("showsWater") private var showsWater = true
+    @AppStorage("showsLines") private var showsLines = true
+    @AppStorage("showsHazards") private var showsHazards = false
+    @AppStorage("showsClubs") private var showsClubs = true
+    /// De clublijst op de kaart is uitgeklapt.
+    @AppStorage("opensClubs") private var opensClubs = false
+    let round: Round
+
+    var body: some View {
+        if let hole = model.hole, let tee = hole.tees[round.tee] {
+            let state = Display(model: model, hole: hole, tee: tee)
+            VStack(spacing: 0) {
+                map(hole, tee, state)
+                    .overlay(alignment: .top) { header(hole) }
+                    .padding(.bottom, -HoleMap.panelOverlap)
+                VStack(spacing: 10) {
+                    distances(state, hole)
+                    strokeCounter
+                    navigation
+                }
+                .padding(.horizontal)
+                .padding(.top, 14)
+                .onCream()
+                .background { UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28).fill(Color.cream).ignoresSafeArea() }
+            }
+            .foregroundStyle(Color.cream)
+            .background(Color.forest)
+            // Groter past niet naast elkaar; de belangrijkste getallen zijn al groot.
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            .sheet(isPresented: $showsInfo) { InfoScreen() }
+            .sheet(isPresented: $showsCard) { CardSheet(round: round) }
+            .sheet(isPresented: $editsClubs) {
+                NavigationStack {
+                    ClubList().toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("Sluit") { editsClubs = false } }
+                    }
+                }
+            }
+        }
+    }
+
+    private func header(_ hole: Hole) -> some View {
+        HStack {
+            Button { model.isPlaying = false } label: { roundIcon("house.fill") }
+                .accessibilityLabel("Naar het beginscherm")
+            HStack(spacing: 12) {
+                Text("\(hole.number)")
+                    .font(.title.bold())
+                    .foregroundStyle(Color.forest)
+                    .frame(width: 48, height: 40)
+                    .background(Color.gold, in: .rect(cornerRadius: 12))
+                    .accessibilityLabel("Hole \(hole.number)")
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Par \(hole.par)  ·  SI \(hole.strokeIndex)").font(.headline)
+                    HStack(spacing: 6) {
+                        Circle().fill(round.tee.color).frame(width: 10, height: 10)
+                        Text("\(hole.lengths[round.tee].map { "\($0) m" } ?? "–") vanaf \(round.tee.label.lowercased())")
+                    }
+                    .font(.subheadline)
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 56)
+            .background(Color.overPhoto, in: .rect(cornerRadius: 18))
+            Button { showsInfo = true } label: { roundIcon("info") }
+                .accessibilityLabel("Info en instellingen")
+        }
+        .padding(.horizontal, 10)
+    }
+
+    private func roundIcon(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.title3.bold())
+            .frame(width: 48, height: 48)
+            .background(Color.overPhoto, in: .circle)
+    }
+
+    private func pill(_ title: String, _ symbol: String) -> some View {
+        Label(title, systemImage: symbol)
+            .font(.subheadline.bold())
+            .lineLimit(1)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 48)
+            .background(Color.overPhoto, in: .capsule)
+    }
+
+    private func map(_ hole: Hole, _ tee: Coordinate, _ state: Display) -> some View {
+        @Bindable var model = model
+        return HoleMap(
+            course: model.course, hole: hole, tee: tee,
+            hazards: model.course.hazards.filter { $0.kind == .water ? showsWater : showsBunkers }, showsLines: showsLines,
+            position: state.origin, isStale: state.isStale, target: model.target,
+            club: showsClubs ? model.clubs.first { $0.name == model.club } : nil, closeUp: model.closeUp,
+            isLocked: model.spot != nil, showsDot: model.spot != nil || model.reading == .away, following: $model.following,
+            onTap: { model.target = $0 }, onDoubleTap: { model.lock(at: $0) }
+        )
+        .ignoresSafeArea(edges: .top)
+        .overlay {
+            VStack(alignment: .trailing, spacing: 10) {
+                HStack(alignment: .top) {
+                    if let target = model.target {
+                        Button { model.target = nil } label: {
+                            Label(measure(model.reading, tee: tee, to: target).map { "\($0) m" } ?? "Geen GPS", systemImage: "xmark")
+                                .font(.title2.bold())
+                                .padding(.horizontal, 14)
+                                .frame(minHeight: 48)
+                                .background(Color.overPhoto, in: .capsule)
+                        }
+                        .accessibilityHint("Verwijdert de meting")
+                    }
+                    Spacer()
+                    if showsClubs {
+                        VStack(spacing: 6) {
+                            Button { withAnimation { opensClubs.toggle() } } label: {
+                                Image("club").resizable().scaledToFit().frame(width: 28, height: 28)
+                                    .foregroundStyle(opensClubs ? Color.forest : Color.cream)
+                                    .frame(width: 54, height: 48)
+                                    .background(opensClubs ? Color.cream : Color.overPhoto, in: .rect(cornerRadius: 12))
+                            }
+                            .accessibilityLabel(opensClubs ? "Clublijst inklappen" : "Clublijst uitklappen")
+                            if opensClubs { clubStrip(advice: advice(state)).transition(.opacity) }
+                        }
+                    }
+                }
+                .frame(maxHeight: .infinity, alignment: .top)
+                HStack {
+                    Spacer()
+                    if !model.following {
+                        Button { model.following = true } label: { roundIcon("location.fill") }
+                            .accessibilityLabel("Terug naar de hole")
+                    }
+                    Button { model.resetGPS() } label: { pill("GPS", "arrow.clockwise") }
+                        .accessibilityLabel("GPS opnieuw")
+                        .accessibilityHint("Zoekt je plek opnieuw")
+                    Button {
+                        model.closeUp.toggle()
+                        model.following = true
+                    } label: {
+                        pill(
+                            model.closeUp ? "Hele hole" : "Green",
+                            model.closeUp ? "arrow.down.right.and.arrow.up.left" : "flag.fill")
+                    }
+                }
+                if let notice = state.notice { noticeBar(notice, state) }
+            }
+            .padding(.horizontal, 10)
+            .padding(.top, HoleMap.headerHeight)
+            .padding(.bottom, HoleMap.panelOverlap + 12)
+        }
+    }
+
+    /// Alleen met een actuele afstand, en niet als je op de green staat.
+    private func advice(_ state: Display) -> Club? {
+        state.isStale || !showsClubs || state.green?.front == nil ? nil : state.green.flatMap { suggestedClub(for: $0.middle, from: model.clubs) }
+    }
+
+    /// Knoppen per club. Geel is het advies tot het midden van de green, blauw de gekozen club.
+    private func clubStrip(advice: Club?) -> some View {
+        ScrollViewReader { scroller in
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 6) {
+                    ForEach(model.clubs, id: \.name) { club in
+                        let isChosen = club.name == model.club, isAdvice = club == advice
+                        Button { model.club = isChosen ? nil : club.name } label: {
+                            VStack(spacing: 0) {
+                                Text(club.name).font(.headline)
+                                Text("\(club.meters)").font(.caption).monospacedDigit()
+                            }
+                            .frame(width: 54, height: 44)
+                            .foregroundStyle(isChosen || isAdvice ? Color.forest : Color.cream)
+                            .background(isChosen ? Color.cream : isAdvice ? Color.photoGold : Color.overPhoto, in: .rect(cornerRadius: 12))
+                        }
+                        .accessibilityLabel("\(club.name), \(club.meters) meter\(isAdvice ? ", advies" : "")")
+                        .accessibilityAddTraits(isChosen ? .isSelected : [])
+                    }
+                    Button { editsClubs = true } label: {
+                        Text("Clubs").font(.subheadline.bold())
+                            .frame(width: 54, height: 44)
+                            .background(Color.overPhoto, in: .rect(cornerRadius: 12))
+                    }
+                    .accessibilityHint("Vul in hoe ver je elke club slaat")
+                }
+            }
+            .frame(width: 54)
+            .onChange(of: advice?.name, initial: true) { _, name in
+                if let name { scroller.scrollTo(name, anchor: .center) }
+            }
+        }
+    }
+
+    private func noticeBar(_ text: String, _ state: Display) -> some View {
+        HStack {
+            if model.spot != nil { Image(systemName: "lock.fill") }
+            Text(text)
+            if model.spot != nil {
+                Button("Losmaken") { model.unlock() }.bold().underline().frame(minHeight: 44)
+            } else if state.needsSettings {
+                Button("Instellingen") { openURL(URL(string: UIApplication.openSettingsURLString)!) }
+                    .bold()
+                    .underline()
+                    .frame(minHeight: 44)
+            }
+        }
+        .font(.subheadline)
+        .padding(.horizontal, 14)
+        .frame(minHeight: 36)
+        .foregroundStyle(model.spot == nil ? Color.cream : Color.forest)
+        .background(model.spot == nil ? Color.overPhoto : Color.photoGold, in: .capsule)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func distances(_ state: Display, _ hole: Hole) -> some View {
+        func text(_ meters: Int?) -> String { meters.map { "\($0)" } ?? "–" }
+        let front = text(state.green?.front), middle = text(state.green?.middle), back = text(state.green?.back)
+        return VStack(spacing: 0) {
+            Text("Midden green").font(.subheadline).foregroundStyle(Color.caption)
+            Text(middle).font(.system(size: 80, weight: .bold, design: .rounded)).frame(height: 82)
+            Text("Voor \(Text(front).bold())   Achter \(Text(back).bold())").font(.callout)
+        }
+        .monospacedDigit()
+        .frame(maxWidth: .infinity)
+        .opacity(state.isStale ? 0.4 : 1)
+        .padding(.top, 4)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+            state.green == nil ? "Afstand onbekend" : "Midden green \(middle) meter, voor \(front), achter \(back)")
+        .overlay(alignment: .leading) {
+            if showsHazards, let origin = state.origin {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(Array(hazardsAhead(from: origin, hole: hole).enumerated()), id: \.offset) { _, hazard in
+                        let isWater = hazard.kind == .water, name = isWater ? "Water" : "Bunker"
+                        HStack(spacing: 6) {
+                            Image(systemName: isWater ? "drop.circle.fill" : "b.circle.fill")
+                                .symbolRenderingMode(.palette)
+                                .foregroundStyle(isWater ? Color.white : Color.forest, isWater ? Color.blue : Color.gold)
+                            Text("\(hazard.near)–\(hazard.far)").bold()
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("\(name), \(hazard.near) tot \(hazard.far) meter")
+                    }
+                }
+                .font(.subheadline)
+                .monospacedDigit()
+                .opacity(state.isStale ? 0.4 : 1)
+            }
+        }
+        .overlay(alignment: .trailing) {
+            if let club = advice(state) {
+                VStack(spacing: 0) {
+                    Text("Advies").font(.subheadline)
+                    Text(club.name).font(.system(size: 32, weight: .bold, design: .rounded))
+                    Text("\(club.meters) m").font(.subheadline)
+                }
+                .foregroundStyle(Color.forest)
+                .frame(width: 76)
+                .padding(.vertical, 8)
+                .background(Color.gold, in: .rect(cornerRadius: 18))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Advies: \(club.name), \(club.meters) meter")
+            }
+        }
+    }
+
+    private var strokeCounter: some View {
+        let strokes = round.strokes[round.hole]
+        return HStack {
+            Text("Slagen").font(.title3.bold())
+            Spacer()
+            counterButton("minus", "Slag eraf") { model.round?.removeStroke() }
+                .disabled(strokes == nil)
+            Text(strokes.map { "\($0)" } ?? "–")
+                .font(.system(size: 36, weight: .bold))
+                .monospacedDigit()
+                .frame(minWidth: 60)
+                .accessibilityLabel("Slagen: \(strokes ?? 0)")
+            counterButton("plus", "Slag erbij") { model.round?.addStroke() }
+        }
+        .padding(.leading)
+        .padding([.vertical, .trailing], 8)
+        .background(Color.sage.opacity(0.28), in: .rect(cornerRadius: 22))
+    }
+
+    private func counterButton(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.title.bold())
+                .foregroundStyle(symbol == "plus" ? Color.cream : Color.forest)
+                .frame(width: 76, height: 54)
+                .background(symbol == "plus" ? Color.pine : Color.sage.opacity(0.55), in: .rect(cornerRadius: 16))
+        }
+        .accessibilityLabel(label)
+    }
+
+    private var navigation: some View {
+        HStack {
+            step("chevron.left", "Vorige hole", enabled: round.canGoBack) { $0.back() }
+            Menu("Hole \(round.hole)") {
+                ForEach([Loop.b, .a], id: \.self) { loop in
+                    Section(model.course.label(loop)) {
+                        ForEach(loop.holes, id: \.self) { number in
+                            Button("Hole \(number)") { model.show { $0?.select(hole: number) } }
+                        }
+                    }
+                }
+            }
+            .font(.title3.bold())
+            .frame(minHeight: 48)
+            if round.canGoForward || round.isFull {
+                step("chevron.right", "Volgende hole", enabled: round.canGoForward) { $0.forward() }
+            } else {
+                let next = model.course.label(round.loop.other)
+                Button("Verder met \(next.prefix(1).lowercased() + next.dropFirst())") { model.show { $0?.continueWithOtherLoop() } }
+                    .font(.subheadline.bold())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .frame(minHeight: 48)
+            }
+            Spacer(minLength: 4)
+            Button { showsCard = true } label: {
+                let score = round.score(on: model.course)
+                Text(round.strokes.isEmpty ? "Scorekaart" : "Totaal \(score.strokes) (\(score.toParText))")
+                    .bold()
+                    .fixedSize()
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 48)
+                    .background(Color.sage.opacity(0.28), in: .capsule)
+            }
+        }
+        .padding(.bottom, 4)
+    }
+
+    private func step(_ symbol: String, _ label: String, enabled: Bool, change: @escaping (inout Round) -> Void) -> some View {
+        Button {
+            model.show { if var round = $0 { change(&round); $0 = round } }
+        } label: {
+            Image(systemName: symbol).font(.title3.bold()).frame(width: 48, height: 48).background(Color.sage.opacity(0.28), in: .circle)
+        }
+        .disabled(!enabled)
+        .accessibilityLabel(label)
+    }
+}
+
+/// Wat het scherm toont bij de huidige GPS-toestand.
+@MainActor
+private struct Display {
+    var origin: Coordinate?
+    var isStale = false
+    var needsSettings = false
+    var notice: String?
+    var green: GreenDistances?
+
+    init(model: AppModel, hole: Hole, tee: Coordinate) {
+        let reading = model.reading
+        origin = reading.origin(tee: tee)
+        if model.spot != nil {
+            notice = "Plek vastgezet"
+        } else if model.location.denied || model.location.reduced {
+            origin = nil
+            needsSettings = true
+            notice = model.location.denied ? "Locatie staat uit" : "Zet Exacte locatie aan"
+        } else {
+            switch reading {
+            case .good: break
+            case .approximate(_, let meters): notice = "± \(meters) m"
+            case .poor(_, let meters):
+                isStale = true
+                notice = "GPS onnauwkeurig (± \(meters) m)"
+            case .searching(let last):
+                origin = last
+                isStale = true
+                notice = "Zoekt GPS"
+            case .away: notice = "Niet op de baan: gemeten vanaf tee \(model.round?.tee.label.lowercased() ?? "")"
+            }
+        }
+        green = origin.map { greenDistances(from: $0, green: hole.green) }
+    }
+}
+
+private struct CardSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var asksToFinish = false
+    let round: Round
+
+    var body: some View {
+        NavigationStack {
+            Scorecard(round: round) { number in
+                model.show { $0?.select(hole: number) }
+                dismiss()
+            }
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) { Button("Ronde afsluiten") { asksToFinish = true } }
+                // Onderin, binnen bereik van je duim: deze gebruik je elke hole.
+                ToolbarItem(placement: .bottomBar) {
+                    // Eigen kleuren: het glas van iOS wordt wit boven de crème kaart, en de tekst zwart boven het groen.
+                    Button { dismiss() } label: { Text("Sluit").bold().foregroundStyle(Color.cream) }.buttonStyle(.borderedProminent).tint(.pine)
+                }
+            }
+            .alert(round.strokes.isEmpty ? "Stoppen met deze ronde?" : "Ronde afsluiten?", isPresented: $asksToFinish) {
+                Button("Annuleer", role: .cancel) {}
+                Button(round.strokes.isEmpty ? "Stoppen" : "Afsluiten") { model.finish() }
+            } message: {
+                Text(round.strokes.isEmpty ? "Je hebt nog geen slagen ingevuld." : "Je score wordt bewaard bij Eerdere rondes.")
+            }
+        }
+    }
+}
