@@ -6,6 +6,7 @@ final class RoundUITests: XCTestCase {
     func testPlayingARound() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
+        app.launchArguments = ["-demoWind", "320"]
         app.launch()
 
         func button(_ text: String) -> XCUIElement {
@@ -17,6 +18,10 @@ final class RoundUITests: XCTestCase {
         }
         func expect(_ element: XCUIElement, line: UInt = #line) {
             XCTAssertTrue(element.waitForExistence(timeout: 10), "\(element)", line: line)
+        }
+        /// Een lijst maakt regels buiten beeld pas als je erheen schuift.
+        func scroll(to element: XCUIElement) {
+            for _ in 0..<4 where !element.isHittable { app.swipeUp() }
         }
         func shot(_ name: String) throws {
             sleep(2)
@@ -72,9 +77,10 @@ final class RoundUITests: XCTestCase {
 
         // De Bonte Bij heeft twee teekleuren en geen losse tweede 9.
         tap(button("Golfpark De Bonte Bij, 9"))
-        expect(button("Twee keer rond"))
-        XCTAssertTrue(app.buttons["Rood"].exists)
+        expect(app.buttons["Rood"])
         XCTAssertFalse(app.buttons["Blauw"].exists)
+        scroll(to: button("Twee keer rond"))
+        expect(button("Twee keer rond"))
         XCTAssertFalse(button("Tweede 9").exists)
         try shot("bontebij")
         app.navigationBars.buttons.firstMatch.tap()
@@ -82,7 +88,7 @@ final class RoundUITests: XCTestCase {
         // 18 holes, beginnend op hole 10.
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow While Using App"]
         tap(button("The Duke, 18"))
-        for _ in 0..<3 where !button("Start op hole 10").exists { app.swipeUp() }
+        scroll(to: button("Start op hole 10"))
         tap(button("Start op hole 10"))
         if allow.waitForExistence(timeout: 5) { allow.tap() }
         expect(app.staticTexts["Slagen: 0"])
@@ -113,6 +119,18 @@ final class RoundUITests: XCTestCase {
         tap(app.buttons["Blauw"])
         try shot("keuze")
         expect(button("Baanhandicap"))
+
+        // Een medespeler toevoegen: die loopt meteen mee.
+        tap(app.buttons["Medespeler toevoegen"])
+        XCTAssertFalse(app.buttons["Bewaar"].isEnabled)
+        tap(app.textFields["Naam"])
+        app.textFields["Naam"].typeText("Jan")
+        try shot("medespeler")
+        tap(app.buttons["Bewaar"])
+        expect(app.buttons["Wijzig Jan"])
+        XCTAssertTrue(button("Jan, Tee blauw").isSelected)
+        try shot("medespelers")
+        scroll(to: button("Hole 1 t/m 18"))
         tap(button("Hole 1 t/m 18"))
 
         // Slagen tellen en van hole wisselen.
@@ -138,9 +156,26 @@ final class RoundUITests: XCTestCase {
         expect(aim)
         try shot("terug")
 
+        // Slagen voor Jan. Op de volgende hole tellen plus en min weer voor jezelf.
+        tap(app.buttons["Jan, – slagen"])
+        expect(app.staticTexts["Slagen: 0"])
+        for _ in 1...4 { tap(app.buttons["Slag erbij"]) }
+        expect(app.buttons["Jan, 4 slagen"])
+        expect(app.buttons["Ik, 2 slagen"])
         tap(app.buttons["Volgende hole"])
         tap(app.buttons["Slag erbij"])
         expect(button("Totaal 3"))
+        expect(app.buttons["Jan, – slagen"])
+
+        // Notitie en wind.
+        tap(app.buttons["Notitie"])
+        tap(app.alerts.textFields.firstMatch)
+        app.alerts.textFields.firstMatch.typeText("Links houden")
+        tap(app.alerts.buttons["Bewaar"])
+        expect(button("Links houden"))
+        let wind = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Wind 7 m/s")).firstMatch
+        expect(wind)
+        try shot("notitie")
 
         // Club en meten op de kaart.
         XCTAssertFalse(button("7i, 140 meter").exists)
@@ -200,6 +235,7 @@ final class RoundUITests: XCTestCase {
         try shot("schuiven")
         tap(app.buttons["Sluit"])
         XCTAssertTrue(app.buttons["Clublijst inklappen"].waitForNonExistence(timeout: 5))
+        XCTAssertFalse(wind.exists)
         expect(app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES %@", "(Bunker|Water), .* meter")).firstMatch)
 
         try shot("zonder")
@@ -227,7 +263,10 @@ final class RoundUITests: XCTestCase {
         // Scorekaart: hole openen, sluiten, ronde afsluiten.
         tap(button("Totaal 3"))
         try shot("scorekaart")
+        tap(app.buttons["Kaart van jou"])
         expect(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Baanhandicap ")).firstMatch)
+        try shot("mijnkaart")
+        app.navigationBars["Mijn kaart"].buttons.firstMatch.tap()
         tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "1, 5, 2")).firstMatch)
         expect(app.staticTexts["Slagen: 2"])
         tap(button("Totaal 3"))
@@ -243,5 +282,12 @@ final class RoundUITests: XCTestCase {
         app.swipeUp()
         expect(button("holes, tee blauw, 12 punten"))
         try shot("bewaard")
+
+        // Delen, vanaf een eerdere ronde.
+        tap(button("holes, tee blauw, 12 punten"))
+        tap(app.buttons["Delen"])
+        sleep(3)
+        try shot("delen")
+        XCTAssertTrue(app.otherElements["ActivityListView"].exists || app.navigationBars["UIActivityContentView"].exists)
     }
 }

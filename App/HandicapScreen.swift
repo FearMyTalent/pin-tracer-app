@@ -4,56 +4,67 @@ import SwiftUI
 /// Een keer invullen: de app rekent er per baan en tee de baanhandicap mee uit.
 struct HandicapScreen: View {
     @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        List { HandicapFields(player: $model.player, title: "Mijn handicap") }
+            .forestList()
+            .navigationTitle("Mijn handicap")
+            .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// Handicap en tabel, voor jezelf of een medespeler.
+struct HandicapFields: View {
+    @Binding var player: Player
+    let title: String
     @FocusState private var editing: Bool
     @State private var text = ""
 
     var body: some View {
-        List {
-            Section {
-                HStack {
-                    Text("Handicap").font(.title3.bold())
-                    Spacer()
-                    TextField("–", text: $text)
-                        .keyboardType(.decimalPad)
-                        .multilineTextAlignment(.trailing)
-                        .font(.title2.bold())
-                        .monospacedDigit()
-                        .focused($editing)
-                        .frame(width: 120, height: 52)
-                        .accessibilityLabel("Handicap")
-                }
-                if !text.isEmpty, handicap == nil {
-                    Text("Vul een getal in van 0 tot en met 54, bijvoorbeeld 18,4.").foregroundStyle(.red)
-                }
-            } header: {
-                SectionTitle("Mijn handicap")
-            }
-            .creamRows()
-            Section {
-                genderRow("Heren", .men)
-                genderRow("Dames", .women)
-            } header: {
-                SectionTitle("Handicaptabel")
-            } footer: {
-                Text("De app rekent hiermee je baanhandicap uit met de tabel van de club, en verdeelt je extra slagen over de holes. Je vult alleen je slagen in; de Stablefordpunten staan op de scorekaart.\n\nDe punten tellen met je volle baanhandicap. Bij een wedstrijd kan de club een percentage gebruiken. Een plushandicap (beter dan 0) kan niet.")
-                    .font(.subheadline)
-                    .foregroundStyle(Color.sage)
-            }
-            .creamRows()
-        }
-        .forestList()
-        .navigationTitle("Mijn handicap")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            // Het cijfertoetsenbord heeft zelf geen klaar-knop.
-            ToolbarItemGroup(placement: .keyboard) {
+        Section {
+            HStack {
+                Text("Handicap").font(.title3.bold())
                 Spacer()
-                Button("Klaar") { editing = false }
+                TextField("–", text: $text)
+                    .keyboardType(.decimalPad)
+                    .multilineTextAlignment(.trailing)
+                    .font(.title2.bold())
+                    .monospacedDigit()
+                    .focused($editing)
+                    .frame(width: 120, height: 52)
+                    .accessibilityLabel("Handicap")
+                    .toolbar {
+                        // Het cijfertoetsenbord heeft zelf geen klaar-knop.
+                        ToolbarItemGroup(placement: .keyboard) {
+                            if editing {
+                                Spacer()
+                                Button("Klaar") { editing = false }
+                            }
+                        }
+                    }
+                    .onAppear { text = player.handicap.map(handicapText) ?? "" }
+                    // Bij elke toets bewaren, zodat er niets kwijtraakt als je het scherm sluit.
+                    .onChange(of: text) { if handicap != player.handicap { player.handicap = handicap } }
             }
+            if !text.isEmpty, handicap == nil {
+                Text("Vul een getal in van 0 tot en met 54, bijvoorbeeld 18,4.").foregroundStyle(.red)
+            }
+        } header: {
+            SectionTitle(title)
         }
-        .onAppear { text = model.player.handicap.map(handicapText) ?? "" }
-        // Bij elke toets bewaren, zodat er niets kwijtraakt als je het scherm sluit.
-        .onChange(of: text) { if handicap != model.player.handicap { model.player.handicap = handicap } }
+        .creamRows()
+        Section {
+            genderRow("Heren", .men)
+            genderRow("Dames", .women)
+        } header: {
+            SectionTitle("Handicaptabel")
+        } footer: {
+            Text("De app rekent hiermee je baanhandicap uit met de tabel van de club, en verdeelt je extra slagen over de holes. Je vult alleen je slagen in; de Stablefordpunten staan op de scorekaart.\n\nDe punten tellen met je volle baanhandicap. Bij een wedstrijd kan de club een percentage gebruiken. Een plushandicap (beter dan 0) kan niet.")
+                .font(.subheadline)
+                .foregroundStyle(Color.sage)
+        }
+        .creamRows()
     }
 
     private var handicap: Double? {
@@ -61,8 +72,8 @@ struct HandicapScreen: View {
     }
 
     private func genderRow(_ title: String, _ gender: Gender) -> some View {
-        let isChosen = model.player.gender == gender
-        return Button { model.player.gender = gender } label: {
+        let isChosen = player.gender == gender
+        return Button { player.gender = gender } label: {
             HStack {
                 Text(title)
                 Spacer()

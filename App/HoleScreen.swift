@@ -12,19 +12,25 @@ struct HoleScreen: View {
     @AppStorage("showsLines") private var showsLines = true
     @AppStorage("showsHazards") private var showsHazards = false
     @AppStorage("showsClubs") private var showsClubs = true
+    @AppStorage("showsWind") private var showsWind = true
     /// De clublijst op de kaart is uitgeklapt. Bij elke hole begint hij weer dicht.
     @State private var opensClubs = UserDefaults.standard.bool(forKey: "demoOpenClubs")
     /// Alleen het getal, de slagen en de scorekaart.
     @AppStorage("showsSimple") private var showsSimple = false
     /// Op het eenvoudige scherm: de kaart staat open.
     @State private var opensMap = false
+    /// Voor wie plus en min tellen: 0 ben je zelf, daarna de medespelers.
+    @State private var seat = 0
+    @State private var editsNote = false
+    @State private var draft = ""
     let round: Round
 
     private var isSimple: Bool { showsSimple && !opensMap }
 
     var body: some View {
         if let hole = model.hole, let tee = hole.tees[round.tee] {
-            let state = Display(model: model, hole: hole, tee: tee), advice = showsClubs ? state.advice : nil
+            let wind = showsWind && showsClubs ? model.weather.wind(on: model.course, now: model.now) : nil
+            let state = Display(model: model, hole: hole, tee: tee, wind: wind), advice = showsClubs ? state.advice : nil
             VStack(spacing: 0) {
                 if isSimple {
                     simpleHeader(hole)
@@ -37,7 +43,17 @@ struct HoleScreen: View {
                         .onAppear { model.following = true }
                 }
                 VStack(spacing: 10) {
-                    if isSimple { mapButton } else { distances(state, hole, advice?.club) }
+                    if model.asksForNextHole, let next = round.nextHole { nextHoleBar(next) }
+                    if isSimple {
+                        mapButton
+                    } else {
+                        if !model.note.isEmpty { noteLine }
+                        distances(state, hole, advice?.club)
+                        if let wind, let origin = state.origin, let green = state.green, !state.isStale {
+                            windLine(wind, playDirection(from: origin, hole: hole), green.middle)
+                        }
+                    }
+                    if !round.partners.isEmpty { seatPicker }
                     strokeCounter(hole)
                     navigation
                 }
@@ -61,6 +77,18 @@ struct HoleScreen: View {
             .onChange(of: round.hole) {
                 opensMap = false
                 opensClubs = false
+                seat = 0
+            }
+            .task(id: round.course) {
+                while !Task.isCancelled {
+                    if showsWind && showsClubs { await model.weather.refresh(for: model.course) }
+                    try? await Task.sleep(for: .seconds(10))
+                }
+            }
+            .alert("Notitie bij hole \(hole.number)", isPresented: $editsNote) {
+                TextField("Bijvoorbeeld: links houden", text: $draft)
+                Button("Annuleer", role: .cancel) {}
+                Button("Bewaar") { model.note = draft }
             }
             .onChange(of: showsSimple) { opensMap = false }
             .sheet(isPresented: $showsInfo) { InfoScreen() }
@@ -160,6 +188,8 @@ struct HoleScreen: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 Spacer(minLength: 0)
+                Button { editNote() } label: { Image(systemName: "square.and.pencil").font(.title3.bold()).frame(width: 44, height: 48) }
+                    .accessibilityLabel("Notitie")
             }
             .padding(.horizontal, 8)
             .frame(height: 56)
@@ -374,12 +404,87 @@ struct HoleScreen: View {
         }
     }
 
+    private func editNote() {
+        draft = model.note
+        editsNote = true
+    }
+
+    private var noteLine: some View {
+        Button { editNote() } label: {
+            Label(model.note, systemImage: "square.and.pencil")
+                .font(.subheadline.bold())
+                .lineLimit(2)
+                .frame(maxWidth: .infinity, minHeight: 32)
+        }
+        .accessibilityHint("Wijzigt de notitie")
+    }
+
+    /// Wind ten opzichte van de speelrichting: pijltje omhoog is wind mee.
+    private func windLine(_ wind: Wind, _ direction: Double, _ meters: Int) -> some View {
+        let speed = Int(wind.speed.rounded()), plays = wind.plays(meters, toward: direction)
+        let side = switch wind.side(toward: direction) {
+        case .behind: "mee"
+        case .against: "tegen"
+        case .left: "van links"
+        case .right: "van rechts"
+        }
+        return HStack(spacing: 8) {
+            if speed > 0 {
+                Image(systemName: "arrow.up").font(.subheadline.bold())
+                    .rotationEffect(.degrees(wind.turn(toward: direction)))
+                    .frame(width: 28, height: 28)
+                    .background(Color.gold, in: .circle)
+                    .accessibilityHidden(true)
+            }
+            // Bij een putt of een tikje naar de green zegt het niets.
+            Text(speed == 0 ? "Geen wind" : "Wind \(speed) m/s \(side)" + (plays == meters || meters < 30 ? "" : ", speelt als \(plays) m"))
+                .font(.subheadline.bold())
+        }
+        .frame(maxWidth: .infinity, minHeight: 28)
+    }
+
+    private func nextHoleBar(_ next: Int) -> some View {
+        HStack(spacing: 10) {
+            Text("Naar hole \(next)?").font(.title3.bold())
+            Spacer()
+            Button { model.stay() } label: {
+                Text("Nee").bold().frame(width: 72, height: 48).background(Color.cream, in: .rect(cornerRadius: 14))
+            }
+            Button { model.show { $0?.forward() } } label: {
+                Text("Ja").bold().foregroundStyle(Color.cream).frame(width: 72, height: 48).background(Color.pine, in: .rect(cornerRadius: 14))
+            }
+        }
+        .padding(.leading)
+        .padding([.vertical, .trailing], 8)
+        .background(Color.gold, in: .rect(cornerRadius: 22))
+    }
+
+    private var seatPicker: some View {
+        HStack(spacing: 8) {
+            ForEach(Array(zip(round.names, round.seats).enumerated()), id: \.offset) { index, player in
+                let count = player.1.strokes[round.hole].map { "\($0)" } ?? "–"
+                Button { seat = index } label: {
+                    HStack(spacing: 5) {
+                        Text(player.0).lineLimit(1).minimumScaleFactor(0.7)
+                        Text(count).bold().monospacedDigit()
+                    }
+                    .font(.subheadline)
+                    .padding(.horizontal, 6)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(index == seat ? Color.gold : Color.sage.opacity(0.28), in: .rect(cornerRadius: 14))
+                }
+                .accessibilityLabel("\(player.0), \(count) slagen")
+                .accessibilityAddTraits(index == seat ? .isSelected : [])
+            }
+        }
+    }
+
     private func strokeCounter(_ hole: Hole) -> some View {
-        let strokes = round.strokes[round.hole], points = round.points(on: hole, of: model.course)
+        let own = round.round(of: seat), strokes = own.strokes[round.hole], points = own.points(on: hole, of: model.course)
         return HStack {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Slagen").font(.title3.bold())
-                if !isSimple, let extra = round.extraStrokes(on: hole, of: model.course) {
+                Text(seat == 0 ? "Slagen" : "Slagen \(round.names[seat])").font(.title3.bold()).lineLimit(1).minimumScaleFactor(0.6)
+                if !isSimple, let extra = own.extraStrokes(on: hole, of: model.course) {
                     Text(points.map { "\(extra) extra, \(pointsText($0))" } ?? "\(extra) extra")
                         .font(.subheadline)
                         .foregroundStyle(Color.caption)
@@ -388,14 +493,14 @@ struct HoleScreen: View {
                 }
             }
             Spacer()
-            counterButton("minus", "Slag eraf") { model.round?.removeStroke() }
+            counterButton("minus", "Slag eraf") { model.round?.removeStroke(for: seat) }
                 .disabled(strokes == nil)
             Text(strokes.map { "\($0)" } ?? "–")
                 .font(.system(size: 36, weight: .bold))
                 .monospacedDigit()
                 .frame(minWidth: 60)
                 .accessibilityLabel("Slagen: \(strokes ?? 0)")
-            counterButton("plus", "Slag erbij") { model.round?.addStroke() }
+            counterButton("plus", "Slag erbij") { model.round?.addStroke(for: seat) }
         }
         .padding(.leading)
         .padding([.vertical, .trailing], 8)
@@ -440,7 +545,7 @@ struct HoleScreen: View {
             Spacer(minLength: 4)
             Button { showsCard = true } label: {
                 let score = round.score(on: model.course)
-                Text(round.strokes.isEmpty ? "Scorekaart" : "Totaal \(score.strokes) (\(score.toParText))")
+                Text(round.playedHoles.isEmpty ? "Scorekaart" : "Totaal \(score.strokes) (\(score.toParText))")
                     .bold()
                     .fixedSize()
                     .padding(.horizontal, 14)
@@ -473,7 +578,7 @@ private struct Display {
     /// Alleen met een actuele afstand.
     var advice: Advice?
 
-    init(model: AppModel, hole: Hole, tee: Coordinate) {
+    init(model: AppModel, hole: Hole, tee: Coordinate, wind: Wind?) {
         let reading = model.reading
         origin = reading.origin(tee: tee)
         if model.spot != nil {
@@ -497,7 +602,7 @@ private struct Display {
             }
         }
         green = origin.map { greenDistances(from: $0, green: hole.green) }
-        if !isStale { advice = origin.flatMap { GolfCore.advice(from: $0, hole: hole, clubs: model.clubs) } }
+        if !isStale { advice = origin.flatMap { GolfCore.advice(from: $0, hole: hole, clubs: model.clubs, wind: wind) } }
     }
 }
 
@@ -521,11 +626,11 @@ private struct CardSheet: View {
                     Button { dismiss() } label: { Text("Sluit").bold().foregroundStyle(Color.forest) }.buttonStyle(.borderedProminent).tint(.gold)
                 }
             }
-            .alert(round.strokes.isEmpty ? "Stoppen met deze ronde?" : "Ronde afsluiten?", isPresented: $asksToFinish) {
+            .alert(round.playedHoles.isEmpty ? "Stoppen met deze ronde?" : "Ronde afsluiten?", isPresented: $asksToFinish) {
                 Button("Annuleer", role: .cancel) {}
-                Button(round.strokes.isEmpty ? "Stoppen" : "Afsluiten") { model.finish() }
+                Button(round.playedHoles.isEmpty ? "Stoppen" : "Afsluiten") { model.finish() }
             } message: {
-                Text(round.strokes.isEmpty ? "Je hebt nog geen slagen ingevuld." : "Je score wordt bewaard bij Eerdere rondes.")
+                Text(round.playedHoles.isEmpty ? "Je hebt nog geen slagen ingevuld." : "Je score wordt bewaard bij Eerdere rondes.")
             }
         }
     }

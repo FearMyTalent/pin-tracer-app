@@ -6,6 +6,7 @@ import Observation
 final class AppModel {
     let courses: [Course]
     let location = LocationSource()
+    let weather = Weather()
 
     /// Het holescherm staat open. Zonder dit staat een lopende ronde klaar op het beginscherm.
     var isPlaying: Bool {
@@ -27,6 +28,10 @@ final class AppModel {
             round?.player = player
         }
     }
+    /// Medespelers van eerdere rondes, om weer aan te vinken.
+    var partners: [Partner] { didSet { save(partners, "partners") } }
+    /// Per baan en hole, zie `noteKey`.
+    private var notes: [String: String] { didSet { save(notes, "notes") } }
     /// Banen die bovenaan het beginscherm staan.
     private(set) var pinned: [String] { didSet { save(pinned, "pinned") } }
     /// Korte naam van de club waarvan het bereik op de kaart staat.
@@ -38,6 +43,11 @@ final class AppModel {
     /// Alleen de green in beeld.
     var closeUp = false
     private(set) var now = Date()
+    /// De speler staat bij de volgende tee: vraag of hij verder wil.
+    private(set) var asksForNextHole = false
+    @ObservationIgnored private var wasAtGreen = false
+    /// Holes waar de speler niet verder wilde: daar vraagt de app het niet nog een keer.
+    @ObservationIgnored private var stays: Set<Int> = []
 
     init() {
         // De baanbestanden zitten in de app en zijn getest: zonder die bestanden is er geen app.
@@ -52,6 +62,8 @@ final class AppModel {
         history = Self.load("history") ?? []
         pinned = Self.load("pinned") ?? []
         player = Self.load("player") ?? Player()
+        partners = Self.load("partners") ?? []
+        notes = Self.load("notes") ?? [:]
         let clubMeters: [String: Int] = Self.load("clubs") ?? [:]
         self.clubMeters = clubMeters
         // Wie al afstanden had ingevuld, begint met die clubs en de putter in de tas.
@@ -61,9 +73,15 @@ final class AppModel {
         #endif
     }
 
-    func start(_ loop: Loop, isFull: Bool = false, on course: Course) {
+    func start(_ loop: Loop, isFull: Bool = false, on course: Course, with partners: [Partner] = []) {
         finish()
-        show { $0 = Round(course: course.id, loop: loop, isFull: isFull, tee: tee(on: course), player: player, on: now) }
+        stays = []
+        let partners = partners.map { partner in
+            var partner = partner
+            partner.tee = tee(partner.tee, on: course)
+            return partner
+        }
+        show { $0 = Round(course: course.id, loop: loop, isFull: isFull, tee: tee(on: course), player: player, partners: partners, on: now) }
         isPlaying = true
     }
 
@@ -77,7 +95,22 @@ final class AppModel {
     var otherCourses: [Course] { courses.filter { !pinned.contains($0.id) } }
 
     /// De voorkeurstee, of geel op een baan die deze kleur niet heeft.
-    func tee(on course: Course) -> Tee { course.tees.contains(tee) ? tee : .yellow }
+    func tee(on course: Course) -> Tee { tee(tee, on: course) }
+    func tee(_ tee: Tee, on course: Course) -> Tee { course.tees.contains(tee) ? tee : .yellow }
+
+    /// Notitie bij de hole van de lopende ronde. Leeg: geen notitie.
+    var note: String {
+        get { noteKey.flatMap { notes[$0] } ?? "" }
+        set {
+            let text = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let noteKey { notes[noteKey] = text.isEmpty ? nil : text }
+        }
+    }
+
+    private var noteKey: String? {
+        // Bij een tweede keer rond is het dezelfde hole.
+        round.map { "\(course.id)/\(course.isPlayedTwice ? ($0.hole - 1) % 9 + 1 : $0.hole)" }
+    }
 
     /// Wijzigt de ronde en toont de hole van die ronde opnieuw.
     func show(_ change: (inout Round?) -> Void) {
@@ -87,6 +120,28 @@ final class AppModel {
         club = nil
         following = true
         closeUp = false
+        wasAtGreen = false
+        asksForNextHole = false
+    }
+
+    func stay() {
+        if let round { stays.insert(round.hole) }
+        asksForNextHole = false
+    }
+
+    /// Vraagt pas bij de volgende tee, en alleen als deze hole gespeeld lijkt: de speler was op de green of heeft slagen ingevuld.
+    /// Alleen de green is niet genoeg, want met de telefoon in je zak meet de app niet.
+    private func lookForNextTee() {
+        guard isPlaying, spot == nil, let round, let hole, let next = round.nextHole, !stays.contains(round.hole),
+              let tee = course.holes[next - 1].tees[round.tee]
+        else { return asksForNextHole = false }
+        let place: Coordinate
+        switch reading {
+        case .good(let p), .approximate(let p, _): place = p
+        default: return
+        }
+        if isAtGreen(place, of: hole) { wasAtGreen = true }
+        asksForNextHole = (wasAtGreen || !round.playedHoles.isDisjoint(with: [round.hole])) && isAtNextTee(place, tee, from: hole)
     }
 
     func lock(at place: Coordinate) {
@@ -106,7 +161,7 @@ final class AppModel {
 
     /// Bewaart de ronde bij de eerdere rondes. Zonder slagen valt er niets te bewaren.
     func finish() {
-        if let round, !round.strokes.isEmpty { history.insert(round, at: 0) }
+        if let round, !round.playedHoles.isEmpty { history.insert(round, at: 0) }
         discard()
     }
 
@@ -119,6 +174,7 @@ final class AppModel {
     func tick() {
         now = Date()
         if let round, !round.isCurrent(on: now, calendar: .current) { finish() }
+        lookForNextTee()
     }
 
     /// De baan van de lopende ronde.
@@ -155,10 +211,14 @@ final class AppModel {
         guard last > 0 else { return }
         let played = courses.first { $0.id == UserDefaults.standard.string(forKey: "demoCourse") } ?? courses[0]
         player.handicap = 18.4
-        var demo = Round(course: played.id, loop: last > 9 ? .b : .a, tee: tee(on: played), player: player, on: now)
+        let mates = UserDefaults.standard.bool(forKey: "demoPartners")
+        partners = mates ? [Partner(name: "Jan", tee: .yellow, player: player), Partner(name: "Eva", tee: .red), Partner(name: "Christiaan", tee: .white, player: player)] : []
+        var demo = Round(course: played.id, loop: last > 9 ? .b : .a, tee: tee(on: played), player: player, partners: partners, on: now)
         for number in demo.loop.holes where number <= last {
             demo.select(hole: number)
-            for _ in 0..<(played.holes[number - 1].par + number % 3 - (number == last ? 2 : 0)) { demo.addStroke() }
+            for seat in 0...partners.count {
+                for _ in 0..<(played.holes[number - 1].par + (number + seat) % 3 - (number == last ? 2 : 0)) { demo.addStroke(for: seat) }
+            }
         }
         history = [demo]
         round = UserDefaults.standard.bool(forKey: "demoStart") ? nil : demo
@@ -168,6 +228,11 @@ final class AppModel {
         clubMeters = ["D": 200, "3w": 180, "5h": 160, "6i": 140, "7i": 130, "8i": 120, "9i": 110, "PW": 95, "SW": 70]
         bag = Bag(["P"] + clubMeters.keys)
         club = UserDefaults.standard.string(forKey: "demoClub")
+        note = mates ? "Links houden, rechts staat water" : ""
+        if mates {
+            // Het plaatje om te delen, zodat het bij de schermafbeeldingen komt.
+            Task { try? SharedCard(round: demo, course: played).png()?.write(to: URL(filePath: "/tmp/pintracer-deel.png")) }
+        }
         if UserDefaults.standard.bool(forKey: "demoReset") {
             Task {
                 try? await Task.sleep(for: .seconds(4))
@@ -210,6 +275,26 @@ extension Course {
 
 /// "1 punt" of "17 punten".
 func pointsText(_ points: Int) -> String { points == 1 ? "1 punt" : "\(points) punten" }
+
+extension Round {
+    /// De ronde per speler, jijzelf eerst.
+    var seats: [Round] { (0...partners.count).map(round(of:)) }
+    var names: [String] { ["Ik"] + partners.map(\.name) }
+
+    /// Lussen met slagen, en tijdens het spelen ook de lus waar je nu bent.
+    func loops(withCurrent: Bool = false) -> [Loop] {
+        [.a, .b].filter { loop in isFull || (withCurrent && loop == self.loop) || playedHoles.contains { loop.holes.contains($0) } }
+    }
+
+    /// Regels onder de scorekaart, met een waarde per speler.
+    func totals(on course: Course) -> [(title: String, values: [String])] {
+        let points = seats.map { $0.points(on: course) }
+        return [
+            ("Slagen", seats.map { $0.strokes.isEmpty ? "–" : "\($0.score(on: course).strokes)" }),
+            ("T.o.v. par", seats.map { $0.strokes.isEmpty ? "–" : $0.score(on: course).toParText }),
+        ] + (points.contains { $0 != nil } ? [("Punten", points.map { $0.map { "\($0)" } ?? "–" })] : [])
+    }
+}
 
 extension Score {
     /// "+4", "-1" of "par".
