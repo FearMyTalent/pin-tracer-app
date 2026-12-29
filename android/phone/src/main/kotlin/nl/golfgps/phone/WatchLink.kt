@@ -2,6 +2,7 @@ package nl.golfgps.phone
 
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import com.google.android.gms.wearable.DataClient
 import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataEventBuffer
@@ -19,6 +20,7 @@ class WatchLink(context: Context, private val model: AppModel) : DataClient.OnDa
     private val client = Wearable.getDataClient(context)
     private val json = Json { ignoreUnknownKeys = true }
     private var sent: Packet? = null
+    private var waitUntil = 0L
 
     fun start() {
         client.addListener(this)
@@ -36,9 +38,14 @@ class WatchLink(context: Context, private val model: AppModel) : DataClient.OnDa
     /** Stuurt alleen als er iets veranderd is. */
     fun send() {
         val packet = model.packet()
-        if (packet == sent) return
+        if (packet == sent || SystemClock.elapsedRealtime() < waitUntil) return
         sent = packet
         client.putDataItem(PutDataRequest.create(TO_WATCH).setData(json.encodeToString(packet).toByteArray()).setUrgent())
+            // Mislukt: na een minuut opnieuw. Vaker heeft geen zin, want een telefoon zonder horloge-diensten weigert altijd.
+            .addOnFailureListener {
+                sent = null
+                waitUntil = SystemClock.elapsedRealtime() + 60_000
+            }
     }
 
     override fun onDataChanged(events: DataEventBuffer) = events.filter { it.type == DataEvent.TYPE_CHANGED }.forEach { receive(it.dataItem) }

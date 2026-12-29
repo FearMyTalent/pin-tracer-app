@@ -84,6 +84,6 @@ class SharedRoundTest {
         assertEquals(SharedRound.End.FINISHED, late.single().end)
         // Verwijderd op de telefoon: het horloge haalt hem niet terug.
         assertEquals(SharedRound.End.DISCARDED, old.copy(end = SharedRound.End.DISCARDED).merged(old.copy(end = SharedRound.End.FINISHED)).end)
-        assertEquals(5, mergeRounds((1L..4).map(::later), (3L..8).map(::later)).size)
+        assertEquals(20, mergeRounds((1L..15).map(::later), (10L..30).map(::later)).size)
     }
 }

@@ -68,11 +68,11 @@ data class SharedRound(
 }
 
 /**
- * De laatste vijf rondes van beide apparaten samen, nieuwste eerst. Hooguit een ronde loopt nog: begint er op het ene apparaat
+ * De laatste twintig rondes van beide apparaten samen, nieuwste eerst. Hooguit een ronde loopt nog: begint er op het ene apparaat
  * een nieuwe, dan is de oude op het andere ook afgesloten.
  */
 fun mergeRounds(mine: List<SharedRound>, theirs: List<SharedRound>, otherLeads: Boolean = false): List<SharedRound> {
     val known = mine.map { own -> theirs.firstOrNull(own::isSameRound)?.let { own.merged(it, otherLeads) } ?: own }
-    val all = (known + theirs.filter { new -> mine.none(new::isSameRound) }).sortedByDescending { it.round.startedOn }.take(5)
+    val all = (known + theirs.filter { new -> mine.none(new::isSameRound) }).sortedByDescending { it.round.startedOn }.take(20)
     return all.mapIndexed { index, shared -> if (index > 0 && shared.end == null) shared.copy(end = SharedRound.End.FINISHED) else shared }
 }
