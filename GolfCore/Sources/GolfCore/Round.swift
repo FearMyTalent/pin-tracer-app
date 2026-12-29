@@ -125,11 +125,9 @@ public struct Round: Codable, Equatable, Sendable {
     }
 
     private mutating func setKinds(_ new: [StrokeKind], for seat: Int) {
-        let new = new.isEmpty ? nil : new
-        if seat == 0 { kinds = kinds ?? [:]; kinds?[hole] = new } else {
-            mates?[seat - 1].kinds = partners[seat - 1].kinds ?? [:]
-            mates?[seat - 1].kinds?[hole] = new
-        }
+        var all = round(of: seat).kinds ?? [:]
+        all[hole] = new.isEmpty ? nil : new
+        if seat == 0 { kinds = all } else { mates?[seat - 1].kinds = all }
     }
 
     /// Hoeveel slagen van deze soort je zelf had: op één hole, of in de hele ronde.
