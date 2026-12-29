@@ -201,7 +201,7 @@ fun HoleScreen(round: Round) {
         LimitedText {
             if (slide > 0.dp) HoleDrawer(round, Modifier.width(drawer)) { number ->
                 opensHoles = false
-                if (number != round.hole) model.show { it?.select(number) }
+                if (number != round.hole) model.show { it.select(number) }
             }
             Box(Modifier.offset(x = slide).then(if (opensHoles) Modifier.clearAndSetSemantics {} else Modifier)) {
                 Playing(
@@ -309,7 +309,7 @@ private fun SwipePanel(round: Round, isSimple: Boolean, content: @Composable () 
                         scope.launch {
                             if (abs(end) > threshold && (if (isForward) now.canGoForward else now.canGoBack)) {
                                 haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
-                                model.show { if (isForward) it?.forward() else it?.back() }
+                                model.show { if (isForward) it.forward() else it.back() }
                                 shift.snapTo(if (isForward) width.toFloat() else -width.toFloat())
                             } else {
                                 shift.snapTo(from)
@@ -679,7 +679,7 @@ private fun NextHoleBar(next: Int) {
     ) {
         Text("Naar hole $next?", Modifier.weight(1f), style = Type.title3)
         FlatButton({ model.stay() }, Modifier.size(72.dp, 48.dp), color = Cream, shape = shape) { Text("Nee", style = Type.headline) }
-        FlatButton({ model.show { it?.forward() } }, Modifier.size(72.dp, 48.dp), color = Pine, content = Cream, shape = shape) { Text("Ja", style = Type.headline) }
+        FlatButton({ model.show { it.forward() } }, Modifier.size(72.dp, 48.dp), color = Pine, content = Cream, shape = shape) { Text("Ja", style = Type.headline) }
     }
 }
 
@@ -776,14 +776,14 @@ private fun Navigation(round: Round, onHoles: () -> Unit, onCard: () -> Unit) = 
     Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
 ) {
     val model = LocalModel.current
-    RoundIcon(Icons.Back, "Vorige hole", { model.show { it?.back() } }, SoftSage, Forest, round.canGoBack)
+    RoundIcon(Icons.Back, "Vorige hole", { model.show { it.back() } }, SoftSage, Forest, round.canGoBack)
     Text("Hole ${round.hole}", Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Toont alle holes", onClick = onHoles).padding(4.dp, 12.dp), style = Type.title3, maxLines = 1)
     if (round.canGoForward || round.isFull) {
-        RoundIcon(Icons.Forward, "Volgende hole", { model.show { it?.forward() } }, SoftSage, Forest, round.canGoForward)
+        RoundIcon(Icons.Forward, "Volgende hole", { model.show { it.forward() } }, SoftSage, Forest, round.canGoForward)
         Spacer(Modifier.weight(1f))
     } else {
         val next = model.course.label(round.loop.other).replaceFirstChar { it.lowercase() }
-        Box(Modifier.weight(1f).heightIn(min = 48.dp).clickable(role = Role.Button) { model.show { it?.continueWithOtherLoop() } }, Alignment.CenterStart) {
+        Box(Modifier.weight(1f).heightIn(min = 48.dp).clickable(role = Role.Button) { model.show { it.continueWithOtherLoop() } }, Alignment.CenterStart) {
             Text(if (model.course.isPlayedTwice) "Nog een keer rond" else "Verder met $next", style = Type.small.copy(lineHeight = 17.sp), fontWeight = FontWeight.Bold, maxLines = 2)
         }
     }
@@ -834,7 +834,7 @@ private fun CardSheet(round: Round, onClose: () -> Unit) {
     val isEmpty = round.playedHoles.isEmpty()
     ScorecardPage(round, onClose, closeText = "Sluit", onSelect = { number ->
         onClose()
-        model.show { it?.select(number) }
+        model.show { it.select(number) }
     }) {
         FlatButton({ asksToFinish = true }, Modifier.fillMaxWidth().height(52.dp), color = Gold, content = Forest) { Text("Ronde afsluiten", style = Type.headline) }
     }

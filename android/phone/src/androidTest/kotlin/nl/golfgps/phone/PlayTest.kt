@@ -33,8 +33,11 @@ import androidx.test.platform.app.InstrumentationRegistry
 import nl.golfgps.core.Bag
 import nl.golfgps.core.Coordinate
 import nl.golfgps.core.Loop
+import nl.golfgps.core.Packet
 import nl.golfgps.core.Partner
 import nl.golfgps.core.Player
+import nl.golfgps.core.Round
+import nl.golfgps.core.SharedRound
 import nl.golfgps.core.StrokeKind
 import nl.golfgps.core.Tee
 import nl.golfgps.core.Wind
@@ -48,6 +51,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import java.time.Instant
 import kotlin.concurrent.thread
 
 /** Tikt op de echte knoppen, met een nagebootste gps. De beelden komen in het log van de workflow. */
@@ -86,7 +90,7 @@ class PlayTest {
         }
         rule.runOnIdle {
             model.discard()
-            model.history = emptyList()
+            model.history.forEach(model::forget)
             model.partners = emptyList()
             model.clubMeters = emptyMap()
             model.bag = Bag.of(listOf("P"))
@@ -142,7 +146,7 @@ class PlayTest {
             val mates = if (partners) listOf(Partner("Jan", player = model.player), Partner("Eva", Tee.RED), Partner("Christiaan", Tee.WHITE, model.player)) else emptyList()
             model.start(Loop.of(hole), on = played, with = mates)
             for (number in model.round!!.holes.filter { it <= hole }) {
-                model.show { it?.select(number) }
+                model.show { it.select(number) }
                 for (seat in 0..mates.size) {
                     val count = (played.holes[number - 1].par + (number + seat) % 3 - (if (number == hole) 2 else 0)).coerceAtLeast(1)
                     for (stroke in 1..count) {
@@ -276,7 +280,7 @@ class PlayTest {
         shot("holes")
         button("Hole 3, par").performClick()
         waitFor("hole 3") { model.round?.hole == 3 }
-        rule.runOnIdle { model.show { it?.select(2) } }
+        rule.runOnIdle { model.show { it.select(2) } }
 
         // Een strafslag telt als slag, en min haalt hem weer weg.
         tap("Strafslag erbij")
@@ -436,7 +440,7 @@ class PlayTest {
         assertEquals(6, model.round?.hole)
 
         // Een halve ronde: aan het eind door naar de andere lus.
-        rule.runOnIdle { model.show { it?.select(9) } }
+        rule.runOnIdle { model.show { it.select(9) } }
         tap("Verder met lus B")
         waitFor("hole 10") { model.round?.hole == 10 }
         find(hasContentDescription("Vorige hole")).assertIsNotEnabled()
@@ -444,6 +448,36 @@ class PlayTest {
         assertEquals(10, model.round?.hole)
         map.performTouchInput { swipeUp() }
         assertFalse(model.following)
+    }
+
+    /** Zonder echt horloge: wat er gebeurt met een bericht dat ervandaan komt. */
+    @Test fun strokesFromTheWatch() {
+        demo(6, at = hole6)
+        val start = SharedRound(model.round!!)
+        fun later(hole: Int, strokes: Int, ms: Long = 60_000) =
+            start.updated(start.round.select(hole).setStrokes(strokes), System.currentTimeMillis() + ms)
+        rule.runOnIdle { model.receive(Packet(rounds = listOf(later(6, 9)))) }
+        expect("Slagen: 9")
+        assertEquals(6, model.round?.hole)
+        // Een oudere wijziging verandert niets.
+        rule.runOnIdle { model.receive(Packet(rounds = listOf(later(6, 2, -600_000)))) }
+        assertEquals(9, model.round!!.strokes[6])
+        // Afgesloten op het horloge, met nog een hole erbij: de telefoon sluit hem ook af.
+        rule.runOnIdle { model.receive(Packet(rounds = listOf(later(7, 4).copy(end = SharedRound.End.FINISHED)))) }
+        expect("Kies je golfbaan")
+        assertEquals(4, model.history.single().strokes[7])
+        assertEquals(9, model.history.single().strokes[6])
+        // Verwijderd op de telefoon komt niet terug.
+        rule.runOnIdle {
+            model.forget(model.history.single())
+            model.receive(Packet(rounds = listOf(later(7, 4).copy(end = SharedRound.End.FINISHED))))
+        }
+        assertTrue(model.history.isEmpty())
+        // Een ronde die op het horloge begint, staat klaar op de telefoon.
+        val new = SharedRound(Round.start("the-duke", Loop.B, tee = Tee.BLUE, on = Instant.now()))
+        rule.runOnIdle { model.receive(Packet(rounds = listOf(new))) }
+        expect("Verder op hole 10")
+        assertEquals(18.4, model.round?.player?.handicap)
     }
 
     /** Laat een ronde open staan. De workflow sluit de app daarna hard af en kijkt of alles er nog is. */

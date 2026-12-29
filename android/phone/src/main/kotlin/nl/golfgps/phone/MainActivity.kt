@@ -28,16 +28,21 @@ class MainActivity : ComponentActivity() {
         val bars = SystemBarStyle.dark(Color.TRANSPARENT)
         enableEdgeToEdge(bars, bars)
         val model = (application as PinTracerApp).model
+        val watch = WatchLink(this, model)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
+                watch.start()
                 try {
                     while (true) {
                         model.tick()
+                        watch.send()
                         delay(1000)
                     }
                 } finally {
                     // Gps alleen als de app op het scherm staat.
                     model.location.stop()
+                    watch.send()
+                    watch.stop()
                 }
             }
         }

@@ -11,13 +11,17 @@ import nl.golfgps.core.Coordinate
 import nl.golfgps.core.Course
 import nl.golfgps.core.Hole
 import nl.golfgps.core.Loop
+import nl.golfgps.core.Packet
 import nl.golfgps.core.Partner
+import nl.golfgps.core.PhoneData
 import nl.golfgps.core.Player
 import nl.golfgps.core.Reading
 import nl.golfgps.core.Round
+import nl.golfgps.core.SharedRound
 import nl.golfgps.core.Tee
 import nl.golfgps.core.isAtGreen
 import nl.golfgps.core.isAtNextTee
+import nl.golfgps.core.mergeRounds
 import nl.golfgps.core.reading
 import java.time.Instant
 import java.time.ZoneId
@@ -36,8 +40,13 @@ class AppModel(context: Context) {
     val weather = Weather()
     private val store = context.getSharedPreferences("pintracer", Context.MODE_PRIVATE)
 
-    var round by store.saved<Round?>("round") { null }
+    /** De laatste rondes, zoals het horloge die ook heeft. De lopende heeft nog geen `end`. */
+    private var shared by store.saved("shared") { emptyList<SharedRound>() }
+    private val current: SharedRound? get() = shared.firstOrNull { it.end == null }
+    /** De lopende ronde. */
+    val round: Round? get() = current?.round
     var history by store.saved("history") { emptyList<Round>() }
+        private set
     /** Voorkeur voor de volgende ronde. */
     var tee by store.saved("tee") { Tee.YELLOW }
     /** Slagafstand per korte clubnaam. */
@@ -101,18 +110,17 @@ class AppModel(context: Context) {
         get() = savedPlayer
         set(value) {
             savedPlayer = value
-            round = round?.copy(player = value)
+            score { it.copy(player = value) }
         }
 
     fun start(loop: Loop, isFull: Boolean = false, on: Course, with: List<Partner> = emptyList()) {
         finish()
         stays = emptySet()
-        show {
-            Round.start(
-                course = on.id, loop = loop, isFull = isFull, tee = teeOn(on), player = player,
-                partners = with.map { it.copy(tee = teeOn(on, it.tee)) }, on = Instant.now(),
-            )
-        }
+        val round = Round.start(
+            course = on.id, loop = loop, isFull = isFull, tee = teeOn(on), player = player,
+            partners = with.map { it.copy(tee = teeOn(on, it.tee)) }, on = Instant.now(),
+        )
+        shared = mergeRounds(listOf(SharedRound(round)), shared)
         isPlaying = true
     }
 
@@ -151,12 +159,18 @@ class AppModel(context: Context) {
 
     /** Wijzigt de slagen, en laat de hole verder staan zoals hij staat. */
     fun score(change: (Round) -> Round) {
-        round = round?.let(change)
+        val old = current ?: return
+        val new = old.updated(change(old.round), System.currentTimeMillis())
+        shared = shared.map { if (it === old) new else it }
     }
 
     /** Wijzigt de ronde en toont de hole van die ronde opnieuw. */
-    fun show(change: (Round?) -> Round?) {
-        round = change(round)
+    fun show(change: (Round) -> Round) {
+        score(change)
+        resetView()
+    }
+
+    private fun resetView() {
         target = null
         spot = null
         club = null
@@ -206,16 +220,54 @@ class AppModel(context: Context) {
     }
 
     /** Bewaart de ronde bij de eerdere rondes. Zonder slagen valt er niets te bewaren. */
-    fun finish() {
-        round?.takeIf { it.playedHoles.isNotEmpty() }?.let { history = listOf(it) + history }
-        discard()
-    }
+    fun finish() = end(SharedRound.End.FINISHED)
 
     /** Gooit de lopende ronde weg, ook de slagen. */
-    fun discard() {
-        show { null }
+    fun discard() = end(SharedRound.End.DISCARDED)
+
+    private fun end(how: SharedRound.End) {
+        adopt(shared.map { if (it.end == null) it.copy(end = how) else it })
+        leave()
+    }
+
+    /** Terug naar het beginscherm, zonder lopende ronde. */
+    private fun leave() {
         flags = emptyMap()
+        resetView()
         isPlaying = false
+    }
+
+    /** Verwijdert een eerdere ronde. Ook het horloge haalt hem dan niet meer terug. */
+    fun forget(round: Round) {
+        shared = shared.map { if (it.round.startedOn == round.startedOn) it.copy(end = SharedRound.End.DISCARDED) else it }
+        history -= round
+    }
+
+    /** Neemt de rondes over, en zet wat klaar is bij de eerdere rondes. */
+    private fun adopt(rounds: List<SharedRound>) {
+        shared = rounds
+        val ended = rounds.filter { it.end != null }
+        val kept = ended.filter { it.end == SharedRound.End.FINISHED && it.round.playedHoles.isNotEmpty() }.map { it.round }
+        val new = (history.filter { old -> ended.none { it.round.startedOn == old.startedOn } } + kept).sortedByDescending { it.startedOn }
+        if (new != history) history = new
+    }
+
+    /** Wat het horloge van de telefoon moet weten. */
+    fun packet() = Packet(PhoneData(player, clubMeters, bag, showsClubs, flags), shared)
+
+    /** Slagen en rondes van het horloge. */
+    fun receive(packet: Packet) {
+        val before = current
+        adopt(mergeRounds(shared, packet.rounds))
+        val now = current
+        if (now != null && (before == null || !now.isSameRound(before))) {
+            // Op het horloge begonnen: de handicap en de kaart horen bij de telefoon.
+            flags = emptyMap()
+            score { it.copy(player = player) }
+            resetView()
+        } else if (now == null && before != null) {
+            leave()
+        }
     }
 
     /** Elke seconde, zolang de app op het scherm staat. */
@@ -230,8 +282,6 @@ class AppModel(context: Context) {
     val course: Course get() = courseOf(round)
     val hole: Hole? get() = round?.let { course.holes[it.hole - 1] }
     /** Clubs met een bruikbare afstand, van ver naar dichtbij. */
-    val clubs: List<Club>
-        get() = ClubList.all.mapNotNull { (short) -> clubMeters[short]?.takeIf { short in bag.clubs && it in 1..400 }?.let { Club(short, it) } }
-            .sortedByDescending { it.meters }
+    val clubs: List<Club> get() = packet().phone!!.clubs
     val reading: Reading get() = spot?.let { Reading.Good(it) } ?: reading(location.fix, now, course)
 }

@@ -273,7 +273,7 @@ private fun Rounds(scroll: ScrollState, onOpen: (Long) -> Unit) = Box(Modifier.f
             SectionTitle(course.name)
             for (round in model.history.filter { it.course == course.id }) {
                 key(round.startedOn) {
-                    SwipeToDelete({ model.history -= round }) {
+                    SwipeToDelete({ model.forget(round) }) {
                         Block { TapRow({ onOpen(round.startedOn.toEpochMilli()) }) { HistoryRow(round, course) } }
                     }
                 }
