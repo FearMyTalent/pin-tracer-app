@@ -241,6 +241,13 @@ final class RoundUITests: XCTestCase {
         tap(app.buttons["Slag erbij"])
         expect(button("Totaal 3"))
         expect(app.buttons["Jan, – slagen"])
+        // Een strafslag telt als slag, en min haalt hem weer weg.
+        tap(app.buttons["Strafslag erbij"])
+        expect(button("Totaal 4"))
+        XCTAssertEqual(app.buttons["Strafslag erbij"].value as? String, "1 geteld")
+        tap(app.buttons["Slag eraf"])
+        expect(button("Totaal 3"))
+        XCTAssertEqual(app.buttons["Strafslag erbij"].value as? String, "0 geteld")
 
         // Notitie en wind.
         tap(app.buttons["Meer"])
@@ -258,16 +265,16 @@ final class RoundUITests: XCTestCase {
         XCTAssertFalse(button("7i, 140 meter").exists)
         tap(app.buttons["Clublijst uitklappen"])
         tap(button("7i, 140 meter"))
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.4)).tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.33)).tap()
         let measured = app.buttons.matching(NSPredicate(format: "label MATCHES %@", "[0-9]+ m")).firstMatch
         expect(measured)
         try shot("meten")
         measured.tap()
         XCTAssertTrue(measured.waitForNonExistence(timeout: 5))
         // Nog een keer meten, en weghalen met een tik op het richtpunt.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.4)).tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.33)).tap()
         expect(measured)
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.41, dy: 0.405)).tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.41, dy: 0.335)).tap()
         XCTAssertTrue(measured.waitForNonExistence(timeout: 5))
 
         // De vlag verslepen op de green: de meters gelden dan tot de vlag. Naast de green gaat hij terug naar het midden.
@@ -291,7 +298,7 @@ final class RoundUITests: XCTestCase {
         // Plek vastzetten met een dubbeltik, losmaken, en de GPS opnieuw starten.
         let toGreen = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Midden green ")).firstMatch
         expect(toGreen)
-        let byGPS = toGreen.label, place = app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.45))
+        let byGPS = toGreen.label, place = app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.33))
         place.doubleTap()
         try shot("vast")
         expect(app.staticTexts["Plek vastgezet"])
@@ -327,8 +334,15 @@ final class RoundUITests: XCTestCase {
         tap(app.switches["Bunkers op de kaart"].switches.firstMatch)
         try shot("schakelaars")
         app.swipeUp()
+        XCTAssertFalse(app.buttons["Putt erbij"].exists)
+        tap(app.switches["Chips en putts"].switches.firstMatch)
         try shot("schuiven")
         tap(app.buttons["Sluit"])
+        tap(app.buttons["Putt erbij"])
+        expect(button("Totaal 4"))
+        try shot("putts")
+        tap(app.buttons["Slag eraf"])
+        expect(button("Totaal 3"))
         XCTAssertTrue(app.buttons["Clublijst inklappen"].waitForNonExistence(timeout: 5))
         XCTAssertFalse(wind.exists)
         expect(app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES %@", "(Bunker|Water), .* meter")).firstMatch)
@@ -357,6 +371,8 @@ final class RoundUITests: XCTestCase {
 
         // Scorekaart: hole openen, sluiten, ronde afsluiten.
         tap(button("Totaal 3"))
+        // De strafslag van Jan op hole 1.
+        expect(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Strafslagen")).firstMatch)
         try shot("scorekaart")
         tap(app.buttons["Kaart van jou"])
         expect(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Baanhandicap ")).firstMatch)

@@ -11,6 +11,8 @@ struct InfoScreen: View {
     @AppStorage("showsClubs") private var showsClubs = true
     @AppStorage("showsWind") private var showsWind = true
     @AppStorage("showsSlope") private var showsSlope = true
+    @AppStorage("showsPenalties") private var showsPenalties = true
+    @AppStorage("showsPutts") private var showsPutts = false
     @AppStorage("showsSimple") private var showsSimple = false
 
     var body: some View {
@@ -48,8 +50,18 @@ struct InfoScreen: View {
                 }
                 .creamRows()
                 Section {
+                    Toggle("Strafslagen", isOn: $showsPenalties)
+                    Toggle("Chips en putts", isOn: $showsPutts)
+                } header: {
+                    SectionTitle("Knoppen bij je slagen")
+                } footer: {
+                    Text("Elke tik telt als één slag. Op de scorekaart staan je totalen onder de holes.").smallPrint()
+                }
+                .creamRows()
+                Section {
                     Text("De afstand geldt vanaf je telefoon, niet vanaf de bal. Loop na je slag naar je bal: de app meet elke seconde opnieuw.")
                     Text("De app ziet niet dat je slaat. Tik zelf op + bij elke slag.")
+                    Text("Bal in het water? Tik op + voor je slag en op Strafslag voor de straf. Min haalt weg wat je als laatste hebt ingevoerd.")
                     Text("Veeg over het witte vlak naar de vorige of volgende hole. Tik op het holenummer voor alle holes.")
                     Text("Houd + ingedrukt om par in te vullen, of een slag met strafslag. Houd op het beginscherm een baan ingedrukt om meteen te beginnen.")
                     Text("Tik op de kaart om te meten hoe ver iets is. Tik op het witte richtpunt om de meting weg te halen.")

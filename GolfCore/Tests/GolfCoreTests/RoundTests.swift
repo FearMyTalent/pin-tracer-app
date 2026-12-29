@@ -133,6 +133,33 @@ import GolfCore
         #expect(round.round(of: 1).partners.isEmpty)
     }
 
+    @Test func penaltiesChipsAndPutts() throws {
+        var round = Round(course: "best-golf", loop: .a, tee: .yellow, partners: [Partner(name: "Jan")], on: noon)
+        round.addStroke()
+        round.addStroke(.penalty)
+        round.addStroke()
+        for kind in [StrokeKind.chip, .putt, .putt] { round.addStroke(kind) }
+        #expect(round.strokes == [1: 6] && round.count(.penalty) == 1 && round.count(.chip) == 1 && round.count(.putt) == 2)
+        // Min haalt de laatste weg: eerst de putts, dan de chip, en daarna een gewone slag.
+        for _ in 1...3 { round.removeStroke() }
+        #expect(round.strokes == [1: 3] && round.count(.putt) == 0 && round.count(.chip) == 0 && round.count(.penalty) == 1)
+        round.removeStroke()
+        #expect(round.strokes == [1: 2] && round.count(.penalty) == 1)
+        round.setStrokes(1)
+        #expect(round.count(.penalty) == 0)
+        round.addStroke()
+        #expect(round.strokes == [1: 2] && round.count(.penalty) == 0)
+
+        round.forward()
+        round.addStroke(.putt)
+        round.addStroke(.penalty, for: 1)
+        round = try JSONDecoder().decode(Round.self, from: JSONEncoder().encode(round))
+        #expect(round.count(.putt) == 1 && round.count(.putt, onHole: 1) == 0 && round.count(.putt, onHole: 2) == 1)
+        #expect(round.round(of: 1).strokes == [2: 1] && round.round(of: 1).count(.penalty) == 1 && round.count(.penalty) == 0)
+        for _ in 1...2 { round.removeStroke(for: 1) }
+        #expect(round.round(of: 1).strokes.isEmpty && round.round(of: 1).count(.penalty) == 0)
+    }
+
     @Test func nextHoleFollowsThePlayingOrder() {
         var round = Round(course: "best-golf", loop: .b, isFull: true, tee: .yellow, on: noon)
         #expect(round.nextHole == 11)

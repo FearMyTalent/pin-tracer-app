@@ -226,7 +226,18 @@ final class AppModel {
         for number in demo.loop.holes where number <= last {
             demo.select(hole: number)
             for seat in 0...partners.count {
-                for _ in 0..<(played.holes[number - 1].par + (number + seat) % 3 - (number == last ? 2 : 0)) { demo.addStroke(for: seat) }
+                let count = played.holes[number - 1].par + (number + seat) % 3 - (number == last ? 2 : 0)
+                for stroke in 1...count {
+                    let kind: StrokeKind
+                    if number == last {
+                        kind = stroke == 2 ? .penalty : .plain
+                    } else if stroke > count - 2 {
+                        kind = .putt
+                    } else {
+                        kind = stroke == count - 2 && stroke > 1 ? .chip : .plain
+                    }
+                    demo.addStroke(kind, for: seat)
+                }
             }
         }
         history = [demo]
@@ -301,6 +312,13 @@ extension Round {
             ("T.o.v. par", seats.map { $0.strokes.isEmpty ? "–" : $0.score(on: course).toParText }),
         ] + (points.contains { $0 != nil } ? [("Punten", points.map { $0.map { "\($0)" } ?? "–" })] : [])
     }
+}
+
+/// Strafslagen, chips en putts, met een waarde per speler. Alleen de soorten die iemand heeft geteld.
+func kindTotals(_ seats: [Round]) -> [(title: String, values: [String])] {
+    let kinds: [(title: String, kind: StrokeKind)] = [("Strafslagen", .penalty), ("Chips", .chip), ("Putts", .putt)]
+    return kinds.filter { item in seats.contains { $0.count(item.kind) > 0 } }
+        .map { item in (title: item.title, values: seats.map { "\($0.count(item.kind))" }) }
 }
 
 extension Score {

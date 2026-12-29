@@ -64,6 +64,8 @@ jobs:
           shot bontebij 52.0,5.0 -demoHole 4 -demoCourse bonte-bij -tee blue
           shot water 51.494503,5.409959 -demoHole 18
           shot simpel 51.495807,5.405653 -demoHole 6 -showsSimple YES
+          shot putts 51.495807,5.405653 -demoHole 6 -showsPutts YES
+          shot groepputts 51.495807,5.405653 -demoHole 6 -demoPartners YES -demoWind 320 -showsPutts YES
           shot groep 51.495807,5.405653 -demoHole 6 -demoPartners YES -demoWind 320
           shot groepkaart 51.495807,5.405653 -demoHole 6 -demoPartners YES -demoCard YES
           shot groepsimpel 51.495807,5.405653 -demoHole 6 -demoPartners YES -showsSimple YES

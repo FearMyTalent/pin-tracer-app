@@ -55,7 +55,7 @@ struct Scorecard: View {
                 ForEach(holes, id: \.number) { hole in
                     select(hole, scoreRow(hole, seats))
                 }
-                ForEach(round.totals(on: course), id: \.title) { total in
+                ForEach(round.totals(on: course) + kindTotals(seats), id: \.title) { total in
                     scoreRow(total).listRowBackground(Color.gold)
                 }
             } header: {
@@ -90,6 +90,7 @@ struct Scorecard: View {
     private var single: some View {
         let score = round.score(on: course), points = round.points(on: course)
         let hasPoints = loops.contains { round.courseHandicap(hole: $0.holes.lowerBound, on: course) != nil }
+        let kinds = kindTotals([round])
         return List {
             Section {
                 ForEach(holes, id: \.number) { hole in
@@ -111,6 +112,12 @@ struct Scorecard: View {
             }
             .creamRows()
             .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+            if !kinds.isEmpty {
+                Section {
+                    HStack { ForEach(kinds, id: \.title) { scoreTotal($0.title, $0.values[0], .forest) } }
+                }
+                .creamRows()
+            }
         }
     }
 

@@ -3,6 +3,11 @@ import SwiftUI
 /// Wat er per versie nieuw is. Nieuwe versie: bovenaan toevoegen en MARKETING_VERSION in project.yml ophogen.
 struct ChangelogScreen: View {
     private static let versions: [(number: String, date: String, changes: [String])] = [
+        ("1.13", "29 december 2026", [
+            "Knop Strafslag onder je slagen, bijvoorbeeld als je bal in het water ligt",
+            "Chips en putts bijhouden: aan te zetten bij Info en instellingen",
+            "Je strafslagen, chips en putts staan als totaal op de scorekaart",
+        ]),
         ("1.12", "29 december 2026", [
             "Beginscherm met vier tabbladen: Banen, Rondes, Tas en Meer. De balk wordt klein als je naar beneden scrolt, net als het logo",
             "Kaart: beginscherm, scorekaart, notitie, gps en instellingen zitten in de gouden knop",

@@ -14,6 +14,8 @@ struct HoleScreen: View {
     @AppStorage("showsClubs") private var showsClubs = true
     @AppStorage("showsWind") private var showsWind = true
     @AppStorage("showsSlope") private var showsSlope = true
+    @AppStorage("showsPenalties") private var showsPenalties = true
+    @AppStorage("showsPutts") private var showsPutts = false
     /// De clublijst op de kaart is uitgeklapt. Bij elke hole begint hij weer dicht.
     @State private var opensClubs = UserDefaults.standard.bool(forKey: "demoOpenClubs")
     /// Alleen het getal, de slagen en de scorekaart.
@@ -92,6 +94,7 @@ struct HoleScreen: View {
                 }
                 if !round.partners.isEmpty { seatPicker }
                 strokeCounter(hole)
+                if showsPenalties || showsPutts { kindButtons }
                 navigation
             }
             .padding(.horizontal, isSimple ? 12 : 16)
@@ -594,6 +597,32 @@ struct HoleScreen: View {
         .background(Color.sage.opacity(0.28), in: .rect(cornerRadius: 22))
     }
 
+    /// Strafslag, chip of putt: telt één slag en onthoudt wat het was.
+    private var kindButtons: some View {
+        let own = round.round(of: seat)
+        var kinds: [(name: String, kind: StrokeKind)] = []
+        if showsPenalties { kinds.append(("Strafslag", .penalty)) }
+        if showsPutts { kinds += [("Chip", .chip), ("Putt", .putt)] }
+        return HStack(spacing: 8) {
+            ForEach(kinds, id: \.name) { name, kind in
+                let count = own.count(kind, onHole: round.hole)
+                Button { model.round?.addStroke(kind, for: seat) } label: {
+                    HStack(spacing: 6) {
+                        Text(name).lineLimit(1).minimumScaleFactor(0.6)
+                        if count > 0 { Text("\(count)").font(.title3.bold()).monospacedDigit() }
+                    }
+                    .font(.body.weight(.semibold))
+                    .padding(.horizontal, 6)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .background(count > 0 ? Color.gold : Color.sage.opacity(0.28), in: .rect(cornerRadius: 16))
+                    .contentShape(.rect)
+                }
+                .accessibilityLabel("\(name) erbij")
+                .accessibilityValue("\(count) geteld")
+            }
+        }
+    }
+
     private var navigation: some View {
         HStack {
             step("chevron.left", "Vorige hole", enabled: round.canGoBack) { $0.back() }
@@ -696,7 +725,8 @@ private struct PlusButton: View {
         .contextMenu {
             Button("Par (\(par) slagen)") { model.round?.setStrokes(par, for: seat) }
             Button("Slag met strafslag (+2)") {
-                for _ in 1...2 { model.round?.addStroke(for: seat) }
+                model.round?.addStroke(for: seat)
+                model.round?.addStroke(.penalty, for: seat)
             }
         }
     }
