@@ -11,7 +11,7 @@ extension Color {
     static let cream = Color(red: 0.969, green: 0.961, blue: 0.937)
     /// Alleen voor vlakken met donkere tekst en voor sierlijnen.
     static let gold = Color(red: 0.718, green: 0.608, blue: 0.388)
-    /// Lichter goud: het gewone goud valt weg op de luchtfoto.
+    /// Lichter goud, voor de luchtfoto en voor tekst op bosgroen: daar valt het gewone goud weg.
     static let photoGold = Color(red: 0.98, green: 0.85, blue: 0.55)
     /// Rand om het water op de luchtfoto.
     static let water = Color(red: 0.35, green: 0.72, blue: 1)
@@ -51,7 +51,7 @@ struct SectionTitle: View {
             Text(text.uppercased())
                 .font(.footnote.weight(.semibold))
                 .tracking(2)
-                .foregroundStyle(Color.cream)
+                .foregroundStyle(Color.photoGold)
                 .fixedSize()
                 .accessibilityLabel(text)
             Rectangle().fill(Color.gold.opacity(0.7)).frame(height: 1)
@@ -106,12 +106,14 @@ struct TeePicker: View {
                             .stroke(Color.forest.opacity(0.3), lineWidth: 1)
                             .frame(width: 30, height: 30)
                             .padding(5)
-                            .overlay { Circle().stroke(isChosen ? Color.pine : .clear, lineWidth: 3) }
+                            .overlay { Circle().stroke(isChosen ? Color.cream : .clear, lineWidth: 3) }
                         Text(option.label).font(.subheadline.weight(isChosen ? .bold : .regular))
                             .lineLimit(1)
                             .minimumScaleFactor(0.6)
                     }
                     .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                    .background(isChosen ? Color.gold : .clear, in: .rect(cornerRadius: 16))
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
@@ -119,6 +121,5 @@ struct TeePicker: View {
                 .accessibilityAddTraits(isChosen ? .isSelected : [])
             }
         }
-        .padding(.vertical, 6)
     }
 }

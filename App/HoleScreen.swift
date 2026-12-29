@@ -76,10 +76,23 @@ struct HoleScreen: View {
             .accessibilityLabel("Info en instellingen")
     }
 
+    private func holeBadge(_ hole: Hole) -> some View {
+        Text("\(hole.number)")
+            .font(.title.bold())
+            .foregroundStyle(Color.forest)
+            .frame(width: 48, height: 40)
+            .background(Color.gold, in: .rect(cornerRadius: 12))
+            .accessibilityLabel("Hole \(hole.number)")
+    }
+
     private func simpleHeader(_ hole: Hole) -> some View {
         HStack {
             homeButton
-            Text("Hole \(hole.number)  ·  Par \(hole.par)").font(.title2.bold()).frame(maxWidth: .infinity)
+            HStack(spacing: 12) {
+                holeBadge(hole)
+                Text("Par \(hole.par)").font(.title2.bold())
+            }
+            .frame(maxWidth: .infinity)
             infoButton
         }
         .padding(.horizontal, 10)
@@ -95,7 +108,12 @@ struct HoleScreen: View {
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.3)
-                Text("meter").font(.title.bold()).foregroundStyle(Color.caption)
+                HStack(spacing: 14) {
+                    Rectangle().fill(Color.gold).frame(height: 3)
+                    Text("meter").font(.title.bold()).foregroundStyle(Color.caption)
+                    Rectangle().fill(Color.gold).frame(height: 3)
+                }
+                .padding(.horizontal, 28)
             }
             .opacity(state.isStale ? 0.4 : 1)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -118,12 +136,7 @@ struct HoleScreen: View {
         HStack {
             homeButton
             HStack(spacing: 12) {
-                Text("\(hole.number)")
-                    .font(.title.bold())
-                    .foregroundStyle(Color.forest)
-                    .frame(width: 48, height: 40)
-                    .background(Color.gold, in: .rect(cornerRadius: 12))
-                    .accessibilityLabel("Hole \(hole.number)")
+                holeBadge(hole)
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Par \(hole.par)  ·  SI \(hole.strokeIndex)").font(.headline)
                     HStack(spacing: 6) {
@@ -381,9 +394,9 @@ struct HoleScreen: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.title.bold())
-                .foregroundStyle(symbol == "plus" ? Color.cream : Color.forest)
+                .foregroundStyle(Color.forest)
                 .frame(width: 76, height: 54)
-                .background(symbol == "plus" ? Color.pine : Color.sage.opacity(0.55), in: .rect(cornerRadius: 16))
+                .background(symbol == "plus" ? Color.gold : Color.sage.opacity(0.55), in: .rect(cornerRadius: 16))
         }
         .accessibilityLabel(label)
     }
@@ -493,7 +506,7 @@ private struct CardSheet: View {
                 // Onderin, binnen bereik van je duim: deze gebruik je elke hole.
                 ToolbarItem(placement: .bottomBar) {
                     // Eigen kleuren: het glas van iOS wordt wit boven de crème kaart, en de tekst zwart boven het groen.
-                    Button { dismiss() } label: { Text("Sluit").bold().foregroundStyle(Color.cream) }.buttonStyle(.borderedProminent).tint(.pine)
+                    Button { dismiss() } label: { Text("Sluit").bold().foregroundStyle(Color.forest) }.buttonStyle(.borderedProminent).tint(.gold)
                 }
             }
             .alert(round.strokes.isEmpty ? "Stoppen met deze ronde?" : "Ronde afsluiten?", isPresented: $asksToFinish) {

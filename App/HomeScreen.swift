@@ -11,7 +11,10 @@ struct HomeScreen: View {
             List {
                 Section {
                     VStack(spacing: 6) {
-                        Image("mark").resizable().scaledToFit().frame(height: 92).accessibilityHidden(true)
+                        Image("mark").resizable().scaledToFit()
+                            .overlay { Image("flag").resizable().scaledToFit().foregroundStyle(Color.photoGold) }
+                            .frame(height: 92)
+                            .accessibilityHidden(true)
                         Text("Pin Tracer").font(.serif(46))
                     }
                     .foregroundStyle(Color.cream)
@@ -46,7 +49,7 @@ struct HomeScreen: View {
                 Section {
                     NavigationLink { ClubList() } label: {
                         HStack {
-                            Label("Mijn tas", systemImage: "figure.golf")
+                            goldLabel("Mijn tas", "figure.golf")
                             Spacer()
                             Text("\(model.bag.clubs.count) van \(Bag.limit) clubs").foregroundStyle(Color.caption)
                         }
@@ -54,7 +57,7 @@ struct HomeScreen: View {
                     }
                     NavigationLink { HandicapScreen() } label: {
                         HStack {
-                            Label("Mijn handicap", systemImage: "person.fill")
+                            goldLabel("Mijn handicap", "person.fill")
                             Spacer()
                             Text(model.player.handicap.map(handicapText) ?? "Vul in").foregroundStyle(Color.caption)
                         }
@@ -99,6 +102,14 @@ struct HomeScreen: View {
             .navigationDestination(item: $chosen) { id in
                 if let course = model.courses.first(where: { $0.id == id }) { StartScreen(course: course) }
             }
+        }
+    }
+
+    private func goldLabel(_ title: String, _ symbol: String) -> some View {
+        Label {
+            Text(title)
+        } icon: {
+            Image(systemName: symbol).frame(width: 36, height: 36).background(Color.gold, in: .circle)
         }
     }
 

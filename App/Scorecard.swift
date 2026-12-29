@@ -45,11 +45,11 @@ struct Scorecard: View {
                     HStack {
                         total("Slagen", round.strokes.isEmpty ? "–" : "\(score.strokes)")
                         total("T.o.v. par", round.strokes.isEmpty ? "–" : score.toParText)
-                        if hasPoints { total("Punten", points.map { "\($0)" } ?? "–") }
+                        if hasPoints { total("Punten", points.map { "\($0)" } ?? "–", .photoGold) }
                         total("Holes", "\(round.strokes.count)")
                     }
                     if let handicapLine { Text(handicapLine).font(.subheadline).multilineTextAlignment(.center) }
-                    row(["Hole", "Par", "Slagen", "+/-"] + (hasPoints ? ["Extra", "Punten"] : [])).font(.subheadline)
+                    row(["Hole", "Par", "Slagen", "+/-"] + (hasPoints ? ["Extra", "Punten"] : [])).font(.subheadline).foregroundStyle(Color.photoGold)
                 }
                 .foregroundStyle(Color.cream)
                 .padding(.bottom, 4)
@@ -66,9 +66,9 @@ struct Scorecard: View {
         [round.extraStrokes(on: hole, of: course), round.points(on: hole, of: course)].map { $0.map { "\($0)" } ?? "–" }
     }
 
-    private func total(_ title: String, _ value: String) -> some View {
+    private func total(_ title: String, _ value: String, _ color: Color = .cream) -> some View {
         VStack {
-            Text(value).font(.largeTitle.bold()).monospacedDigit()
+            Text(value).font(.largeTitle.bold()).monospacedDigit().foregroundStyle(color)
             Text(title).font(.subheadline)
         }
         .frame(maxWidth: .infinity)
@@ -82,10 +82,13 @@ struct Scorecard: View {
                 Text(cell)
                     .fixedSize()
                     .frame(width: 34, height: 34)
-                    .overlay {
+                    .background {
                         if index == 2, let toPar, toPar != 0 {
-                            RoundedRectangle(cornerRadius: toPar < 0 ? 17 : 6)
-                                .stroke(toPar < 0 ? Color.gold : Color.forest.opacity(0.45), lineWidth: 2)
+                            if toPar < 0 {
+                                Circle().fill(Color.gold)
+                            } else {
+                                RoundedRectangle(cornerRadius: 6).stroke(Color.forest.opacity(0.45), lineWidth: 2)
+                            }
                         }
                     }
                     .frame(maxWidth: .infinity, minHeight: 44)
