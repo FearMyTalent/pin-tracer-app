@@ -167,7 +167,7 @@ private fun Distance(model: Model, round: Round, fixLocation: () -> Unit) = Box(
         state.club?.let {
             Label(it, 9.6, Modifier.background(Gold, CircleShape).padding(horizontal = 5.5.u, vertical = 1.u).semantics { contentDescription = "Neem $it" }, Forest, 800)
         }
-        (state.note ?: "met wind".takeIf { state.club != null && state.withWind })?.let { Label(it, 7, color = PhotoGold) }
+        (state.note ?: "wind".takeIf { state.club != null && state.withWind })?.let { Label(it, 7, color = PhotoGold) }
     }
 }
 

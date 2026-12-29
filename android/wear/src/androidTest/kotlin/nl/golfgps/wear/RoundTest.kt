@@ -6,6 +6,7 @@ import android.location.Location
 import android.location.LocationManager
 import android.location.LocationManager.GPS_PROVIDER
 import android.location.provider.ProviderProperties
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
@@ -49,7 +50,7 @@ import org.junit.Test
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-/** Speelt op een nagebootst horloge, zonder telefoon en zonder internet. */
+/** Speelt op een nagebootst horloge, zonder telefoon. De hele ronde ook zonder internet. */
 class RoundTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     private val manager = instrumentation.targetContext.getSystemService(Context.LOCATION_SERVICE) as LocationManager
@@ -58,9 +59,13 @@ class RoundTest {
     @After fun stop() {
         rule.runOnUiThread { model.finish() }
         runCatching { manager.removeTestProvider(GPS_PROVIDER) }
+        for (radio in listOf("wifi", "data", "bluetooth")) shell("svc $radio enable")
     }
 
     @Test fun heleRonde() {
+        for (radio in listOf("wifi", "data", "bluetooth")) shell("svc $radio disable")
+        val connections = instrumentation.targetContext.getSystemService(ConnectivityManager::class.java)
+        rule.waitUntil("Internet gaat niet uit", 20_000) { connections.activeNetwork == null }
         useFakeGps()
         shot("1-banen")
         rule.onNodeWithText("De Haverleij").performClick()
@@ -246,7 +251,6 @@ class RoundTest {
             // Anders gaat het horloge na een tijdje zelf naar de wijzerplaat: tikken van een test telt niet als gebruik.
             shell("svc power stayon true")
             shell("settings put system screen_off_timeout 1800000")
-            shell("cmd connectivity airplane-mode enable")
             shell("appops set ${app.packageName} android:mock_location allow")
             for (name in listOf("ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "POST_NOTIFICATIONS")) {
                 instrumentation.uiAutomation.grantRuntimePermission(app.packageName, "android.permission.$name")

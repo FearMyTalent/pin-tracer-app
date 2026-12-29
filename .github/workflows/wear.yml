@@ -56,7 +56,9 @@ jobs:
           profile: wearos_large_round
           disable-animations: true
           working-directory: android
-          script: ./gradlew --configure-on-demand :wear:connectedReleaseAndroidTest
+          script: |
+            sh wear/settle.sh
+            ./gradlew --configure-on-demand :wear:connectedReleaseAndroidTest
       - name: Uitslag en schermen in het log
         if: always()
         run: |
