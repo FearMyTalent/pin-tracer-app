@@ -21,13 +21,17 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew --configure-on-demand :wear:testReleaseUnitTest :wear:assembleRelease
+      - run: |
+          [ -n "$ANDROID_SIGNING" ] || echo "::warning::Geen sleutel: deze APK is alleen om te testen"
+          ./gradlew --configure-on-demand :wear:testReleaseUnitTest :wear:assembleRelease
+        env:
+          ANDROID_SIGNING: ${{ secrets.ANDROID_SIGNING }}
       - uses: actions/upload-artifact@v4
         with:
           name: PinTracer-horloge-apk
           path: android/wear/build/outputs/apk/release/*.apk
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
   round:  # Een hele ronde op een nagebootst horloge
     runs-on: ubuntu-latest
     timeout-minutes: 40

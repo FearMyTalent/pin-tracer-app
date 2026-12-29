@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
@@ -162,7 +163,7 @@ private fun Distance(model: Model, round: Round, fixLocation: () -> Unit) = Box(
             top(64).padding(horizontal = 14.u).then(if (isFixable) Modifier.clickable(onClickLabel = "Herstellen", onClick = fixLocation) else Modifier),
             PhotoGold,
         )
-    } else Row(top(83), Arrangement.spacedBy(2.5.u), Alignment.CenterVertically) {
+    } else Row(top(84), Arrangement.spacedBy(2.5.u), Alignment.CenterVertically) {
         state.club?.let {
             Label(it, 9.6, Modifier.background(Gold, CircleShape).padding(horizontal = 5.5.u, vertical = 1.u).semantics { contentDescription = "Neem $it" }, Forest, 800)
         }
@@ -172,7 +173,7 @@ private fun Distance(model: Model, round: Round, fixLocation: () -> Unit) = Box(
 
 @Composable
 private fun Side(meters: Int, name: String) =
-    Column(Modifier.clearAndSetSemantics { contentDescription = "$name $meters meter" }, horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.clearAndSetSemantics { contentDescription = "$name $meters meter" }, Arrangement.spacedBy((-1.5).u), horizontalAlignment = Alignment.CenterHorizontally) {
         Label("$meters", 11.5, weight = 800)
         Label(name, 7)
     }
@@ -372,7 +373,7 @@ private fun WatchList(
     state: ScalingLazyListState = rememberScalingLazyListState(initialCenterItemIndex = 1),
     content: ScalingLazyListScope.() -> Unit,
 ) = ScalingLazyColumn(
-    Modifier.fillMaxSize().padding(horizontal = 7.u), state, verticalArrangement = Arrangement.spacedBy(2.4.u), content = content,
+    Modifier.fillMaxSize().padding(horizontal = 7.u), state, PaddingValues(0.dp), verticalArrangement = Arrangement.spacedBy(2.4.u), content = content,
 )
 
 /** Een lijn door deze punten, in delen van de maat. */

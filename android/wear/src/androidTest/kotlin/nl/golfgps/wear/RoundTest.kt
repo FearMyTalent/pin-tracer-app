@@ -6,6 +6,7 @@ import android.location.Location
 import android.location.LocationManager
 import android.location.LocationManager.GPS_PROVIDER
 import android.location.provider.ProviderProperties
+import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -23,10 +24,16 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.test.platform.app.InstrumentationRegistry
+import com.google.android.gms.tasks.Tasks
+import com.google.android.gms.wearable.PutDataRequest
+import com.google.android.gms.wearable.Wearable
 import nl.golfgps.core.Bag
 import nl.golfgps.core.Coordinate
 import nl.golfgps.core.Hole
+import nl.golfgps.core.Packet
+import nl.golfgps.core.PhoneData
 import nl.golfgps.core.Player
+import nl.golfgps.core.SharedRound
 import nl.golfgps.core.StrokeKind
 import nl.golfgps.core.Tee
 import nl.golfgps.core.centroid
@@ -40,6 +47,7 @@ import org.junit.BeforeClass
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
+import java.util.concurrent.TimeUnit
 
 /** Speelt op een nagebootst horloge, zonder telefoon en zonder internet. */
 class RoundTest {
@@ -112,7 +120,7 @@ class RoundTest {
         rule.onNodeWithText("Afsluiten").performClick()
         rule.onNodeWithText("Kies een baan").assertIsDisplayed()
         assertNull(model.round)
-        assertEquals(round.strokes, model.history.first().strokes)
+        assertEquals(round.strokes, model.rounds.first().round.strokes)
     }
 
     @Test fun bijzondereSituaties() {
@@ -130,11 +138,11 @@ class RoundTest {
         shot("10-niet-op-de-baan")
         measureAt(place, middle)
         val before = model.phone
-        rule.runOnUiThread { model.receive(before.copy(showsClubs = false)) }
+        rule.runOnUiThread { model.receive(Packet(before.copy(showsClubs = false), model.rounds)) }
         assertNull(model.display().club)
         shot("11-clubs-uit")
         val flag = hole.green.first()
-        rule.runOnUiThread { model.receive(before.copy(flags = mapOf(1 to flag))) }
+        rule.runOnUiThread { model.receive(Packet(before.copy(flags = mapOf(1 to flag)), model.rounds)) }
         shot("12-vlag")
         rule.onNodeWithContentDescription("Vlag ${Math.round(distance(place, flag))} meter").assertIsDisplayed()
         rule.runOnUiThread { rule.activity.isAmbient = true }
@@ -142,6 +150,33 @@ class RoundTest {
         shot("13-arm-omlaag")
         rule.runOnUiThread { rule.activity.isAmbient = false }
         measureAt(place, "Vlag ${Math.round(distance(place, flag))} meter")
+    }
+
+    /** Via Google Play-diensten zelf, met een bericht zoals de telefoon het stuurt. Een echte telefoon zit er niet aan vast. */
+    @Test fun berichtVanDeTelefoon() {
+        useFakeGps()
+        rule.onNodeWithText("De Haverleij").performClick()
+        rule.onNodeWithText("start op hole 1").performClick()
+        swipe(up = true)
+        tap("Slag erbij")
+        val mine = model.rounds.first()
+        val theirs = mine.updated(mine.round.select(2).setStrokes(4), System.currentTimeMillis())
+        val client = Wearable.getDataClient(rule.activity)
+        val bytes = Model.json.encodeToString(Packet(model.phone, listOf(theirs))).toByteArray()
+        Tasks.await(client.putDataItem(PutDataRequest.create(PhoneLink.FROM_PHONE).setData(bytes).setUrgent()), 20, TimeUnit.SECONDS)
+        rule.waitUntil("Slagen van de telefoon komen niet aan", 20_000) { model.round?.strokes == mapOf(1 to 1, 2 to 4) }
+        // En terug: de telefoon kan lezen wat het horloge heeft.
+        rule.waitUntil("Het horloge stuurt niets", 20_000) {
+            val items = Tasks.await(client.getDataItems(Uri.parse("wear://*${PhoneLink.TO_PHONE}")), 20, TimeUnit.SECONDS)
+            val sent = items.mapNotNull { it.data?.decodeToString() }.map { Model.json.decodeFromString<Packet>(it) }
+            items.release()
+            sent.any { it.rounds.first().round.strokes == mapOf(1 to 1, 2 to 4) }
+        }
+        // Afgesloten op de telefoon.
+        val ended = Packet(model.phone, listOf(theirs.copy(end = SharedRound.End.FINISHED)))
+        Tasks.await(client.putDataItem(PutDataRequest.create(PhoneLink.FROM_PHONE).setData(Model.json.encodeToString(ended).toByteArray()).setUrgent()), 20, TimeUnit.SECONDS)
+        rule.waitUntil("De ronde stopt niet", 20_000) { model.round == null }
+        rule.onNodeWithText("Kies een baan").assertIsDisplayed()
     }
 
     /** Punt op de lijn van tee naar green, zoveel meter voor het midden, of de tee zelf als de hole korter is. */
@@ -208,6 +243,9 @@ class RoundTest {
         /** Draait voordat de app opent. */
         @BeforeClass @JvmStatic fun prepare() {
             val app = instrumentation.targetContext
+            // Anders gaat het horloge na een tijdje zelf naar de wijzerplaat: tikken van een test telt niet als gebruik.
+            shell("svc power stayon true")
+            shell("settings put system screen_off_timeout 1800000")
             shell("cmd connectivity airplane-mode enable")
             shell("appops set ${app.packageName} android:mock_location allow")
             for (name in listOf("ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "POST_NOTIFICATIONS")) {

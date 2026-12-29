@@ -3,24 +3,24 @@ package nl.golfgps.wear
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
-import nl.golfgps.core.Bag
-import nl.golfgps.core.Club
 import nl.golfgps.core.Coordinate
 import nl.golfgps.core.Course
 import nl.golfgps.core.Fix
 import nl.golfgps.core.Hole
 import nl.golfgps.core.Loop
-import nl.golfgps.core.Player
+import nl.golfgps.core.Packet
+import nl.golfgps.core.PhoneData
 import nl.golfgps.core.Reading
 import nl.golfgps.core.Round
+import nl.golfgps.core.SharedRound
 import nl.golfgps.core.Tee
 import nl.golfgps.core.Wind
 import nl.golfgps.core.advice
 import nl.golfgps.core.distance
 import nl.golfgps.core.greenDistances
+import nl.golfgps.core.mergeRounds
 import nl.golfgps.core.reading
 import java.io.File
 import java.io.IOException
@@ -28,21 +28,6 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.roundToInt
-
-/** Wat het horloge van de telefoon overneemt. Zonder telefoon: geen clubadvies en geen punten. */
-@Serializable
-data class PhoneData(
-    val player: Player = Player(),
-    val clubMeters: Map<String, Int> = emptyMap(),
-    val bag: Bag = Bag(),
-    /** Uit bij wedstrijden waar advies niet mag (golfregel 4.3a). */
-    val showsClubs: Boolean = true,
-    /** Verplaatste vlag per hole van de lopende ronde. */
-    val flags: Map<Int, Coordinate> = emptyMap(),
-) {
-    val clubs: List<Club>
-        get() = clubMeters.filter { (name, meters) -> name in bag.clubs && meters in 1..400 }.map { Club(it.key, it.value) }
-}
 
 /** Wat het afstandscherm toont bij de huidige gps-toestand. */
 data class Display(
@@ -58,11 +43,12 @@ data class Display(
 )
 
 class Model(val courses: List<Course>, private val dir: File, private val clock: () -> Instant = Instant::now) {
-    var round by mutableStateOf(load<Round>("round"))
+    /** De laatste rondes, nieuwste eerst. De lopende heeft nog geen `end`. De andere bewaart het horloge voor de telefoon. */
+    var rounds by mutableStateOf(load<List<SharedRound>>("rounds").orEmpty())
         private set
-    /** Afgesloten rondes, nieuwste eerst. Het horloge toont ze niet, maar bewaart ze voor de telefoon. */
-    var history = load<List<Round>>("history").orEmpty()
-        private set
+    private val current: SharedRound? get() = rounds.firstOrNull { it.end == null }
+    /** De lopende ronde. */
+    val round: Round? get() = current?.round
     /** Voorkeur voor de volgende ronde. */
     var tee by mutableStateOf(load<Tee>("tee") ?: Tee.YELLOW)
         private set
@@ -96,34 +82,52 @@ class Model(val courses: List<Course>, private val dir: File, private val clock:
     fun start(course: Course, loop: Loop, isFull: Boolean) {
         finish()
         now = clock()
-        round = Round.start(course.id, loop, isFull, tee(course), phone.player, on = now)
-        save("round", round)
+        keep(mergeRounds(listOf(SharedRound(Round.start(course.id, loop, isFull, tee(course), phone.player, on = now))), rounds))
     }
 
     fun change(change: (Round) -> Round) {
-        round = round?.let(change)
-        save("round", round)
+        // Loopt de klok van de telefoon iets voor, dan is deze wijziging toch de laatste.
+        val time = maxOf(clock().toEpochMilli(), (current?.changed?.values?.maxOrNull() ?: 0) + 1)
+        keep(rounds.map { if (it.end == null) it.updated(change(it.round), time) else it })
     }
 
-    /** Bewaart de ronde. Zonder slagen valt er niets te bewaren. */
+    private fun keep(new: List<SharedRound>) {
+        if (new == rounds) return
+        rounds = new
+        save("rounds", new)
+    }
+
+    /** Sluit de ronde af. De telefoon zet hem bij de eerdere rondes. */
     fun finish() {
-        val ended = round ?: return
-        // Viel de app precies tussen deze twee stappen uit, dan staat de ronde er al.
-        if (ended.playedHoles.isNotEmpty() && history.none { it.startedOn == ended.startedOn }) {
-            history = listOf(ended) + history
-            save("history", history)
-        }
-        round = null
-        save("round", round)
-        receive(phone.copy(flags = emptyMap()))
+        if (round == null) return
+        keep(rounds.map { if (it.end == null) it.copy(end = SharedRound.End.FINISHED) else it })
+        leave()
+    }
+
+    /** De vlaggen en de wind hoorden bij de vorige ronde. */
+    private fun leave() {
+        keep(phone.copy(flags = emptyMap()))
         wind = null
     }
 
-    /** Een lopende ronde telt meteen met de nieuwe handicap, net als op de telefoon. */
-    fun receive(data: PhoneData) {
-        phone = data
-        save("phone", data)
-        if (round != null && round?.player != data.player) change { it.copy(player = data.player) }
+    private fun keep(new: PhoneData) {
+        if (new == phone) return
+        phone = new
+        save("phone", new)
+    }
+
+    /** Neemt over wat de telefoon stuurt. Per hole telt de laatste wijziging. */
+    fun receive(packet: Packet) {
+        val before = current
+        keep(mergeRounds(rounds, packet.rounds, otherLeads = true))
+        val now = current
+        if (before != null && now?.isSameRound(before) != true) leave()
+        val data = packet.phone ?: return
+        // Een vlag telt alleen als de telefoon met dezelfde ronde bezig is.
+        val isTogether = now != null && packet.rounds.any { it.end == null && it.isSameRound(now) }
+        keep(if (isTogether) data else data.copy(flags = emptyMap()))
+        // Een lopende ronde telt meteen met de nieuwe handicap, net als op de telefoon.
+        change { it.copy(player = data.player) }
     }
 
     fun display(): Display {
@@ -157,13 +161,9 @@ class Model(val courses: List<Course>, private val dir: File, private val clock:
         )
     }
 
-    private inline fun <reified T> save(name: String, value: T?) {
+    private inline fun <reified T> save(name: String, value: T) {
         val file = File(dir, "$name.json")
         try {
-            if (value == null) {
-                file.delete()
-                return
-            }
             // Eerst helemaal wegschrijven, dan pas vervangen: valt het horloge uit, dan blijft de vorige versie heel.
             val new = File(dir, "$name.new")
             new.outputStream().use {

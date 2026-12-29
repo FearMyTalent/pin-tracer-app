@@ -54,6 +54,17 @@ class MainActivity : ComponentActivity() {
                 showOngoing(plays)
             }
         }
+        val link = PhoneLink(this, model)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                link.start()
+                try {
+                    snapshotFlow { model.rounds }.collect { link.send() }
+                } finally {
+                    link.stop()
+                }
+            }
+        }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 // Meten kost de meeste stroom: alleen tijdens een ronde en als je kijkt.

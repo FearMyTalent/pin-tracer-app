@@ -1,8 +1,13 @@
+import java.util.Base64
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
 }
+
+// "wachtwoord:sleutelbestand in base64", dezelfde als van de telefoon-app. Zonder deze waarde tekent Android met een tijdelijke testsleutel.
+val signing = System.getenv("ANDROID_SIGNING").orEmpty()
 
 android {
     namespace = "nl.golfgps.wear"
@@ -16,11 +21,21 @@ android {
         versionName = "0.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
-    buildTypes {
-        release {
-            // shortcut: debugsleutel, tot de gedeelde sleutel van telefoon en horloge er is.
-            signingConfig = signingConfigs.getByName("debug")
+    signingConfigs {
+        if (signing.isNotBlank()) create("release") {
+            val password = signing.substringBefore(":")
+            storeFile = layout.buildDirectory.file("signing.p12").get().asFile.apply {
+                parentFile.mkdirs()
+                writeBytes(Base64.getMimeDecoder().decode(signing.substringAfter(":").trim()))
+            }
+            storeType = "PKCS12"
+            storePassword = password
+            keyAlias = "pintracer"
+            keyPassword = password
         }
+    }
+    buildTypes {
+        release { signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug") }
     }
     // Test precies de app die je installeert.
     testBuildType = "release"
@@ -38,6 +53,7 @@ dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.foundation)
     implementation(libs.activity.compose)
+    implementation(libs.play.services.wearable)
     implementation("androidx.wear.compose:compose-foundation:1.7.2")
     implementation("androidx.wear:wear-ongoing:1.1.1")
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit:${libs.versions.kotlin.get()}")

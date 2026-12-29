@@ -5,7 +5,11 @@ import nl.golfgps.core.Coordinate
 import nl.golfgps.core.Course
 import nl.golfgps.core.Fix
 import nl.golfgps.core.Loop
+import nl.golfgps.core.Packet
+import nl.golfgps.core.PhoneData
 import nl.golfgps.core.Player
+import nl.golfgps.core.Round
+import nl.golfgps.core.SharedRound
 import nl.golfgps.core.StrokeKind
 import nl.golfgps.core.Tee
 import nl.golfgps.core.centroid
@@ -45,45 +49,36 @@ class ModelTest {
         assertEquals(11 to Tee.BLUE, round.hole to round.tee)
     }
 
-    @Test fun `een afgesloten ronde komt precies een keer in de lijst`() {
-        val model = model().apply { start(haverleij, Loop.A, isFull = false); change { it.addStroke() } }
-        val saved = File(folder.root, "round.json").readText()
-        model.finish()
+    @Test fun `een afgesloten ronde blijft bewaard voor de telefoon, ook die van gisteren`() {
+        val model = model().apply { start(haverleij, Loop.A, isFull = false); change { it.addStroke() }; finish() }
         assertNull(model().round)
-        // Het horloge viel uit nadat de ronde in de lijst stond, maar voordat de lopende ronde weg was.
-        File(folder.root, "round.json").writeText(saved)
-        model().apply { assertNotNull(round); finish() }
-        assertEquals(listOf(1), model().history.map { it.strokes.size })
-    }
-
-    @Test fun `een ronde zonder slagen wordt niet bewaard, een ronde van gisteren wel`() {
-        val model = model().apply { start(haverleij, Loop.A, isFull = true); finish() }
-        assertTrue(model.history.isEmpty())
+        time = time.plusSeconds(60)
         model.start(haverleij, Loop.A, isFull = true)
-        model.change { it.addStroke() }
+        model.change { it.addStroke().addStroke() }
         time = time.plusSeconds(86_400)
         model.tick()
         assertNull(model.round)
-        assertEquals(1, model.history.size)
+        assertEquals(listOf(2, 1), model().rounds.map { it.round.strokes[1] })
+        assertTrue(model().rounds.all { it.end == SharedRound.End.FINISHED })
     }
 
     @Test fun `een onleesbaar bestand gaat niet verloren`() {
-        File(folder.root, "round.json").writeText("kapot")
+        File(folder.root, "rounds.json").writeText("kapot")
         assertNull(model().round)
-        assertEquals("kapot", File(folder.root, "round.unreadable").readText())
+        assertEquals("kapot", File(folder.root, "rounds.unreadable").readText())
     }
 
     @Test fun `gegevens van de telefoon tellen meteen mee en blijven bewaard`() {
         val model = model().apply { start(haverleij, Loop.A, isFull = true); change { it.addStroke() } }
         assertNull(model.round!!.points(haverleij))
-        model.receive(fromPhone)
+        model.receive(Packet(fromPhone))
         assertNotNull(model.round!!.points(haverleij))
         // De driver zit niet in de tas.
         assertEquals(setOf("6i", "7i"), model().phone.clubs.map { it.name }.toSet())
     }
 
     @Test fun `afstand en club volgen de gps`() {
-        val model = model().apply { receive(fromPhone); start(haverleij, Loop.A, isFull = true) }
+        val model = model().apply { receive(Packet(fromPhone)); start(haverleij, Loop.A, isFull = true) }
         assertEquals("Zoekt gps", model.display().note)
         model.measure(4.0)
         val good = model.display()
@@ -116,10 +111,46 @@ class ModelTest {
 
     @Test fun `vlag en clubs uit komen van de telefoon`() {
         val model = model().apply { start(haverleij, Loop.A, isFull = true); measure(4.0) }
-        model.receive(fromPhone.copy(showsClubs = false, flags = mapOf(1 to south(10.0))))
+        val packet = Packet(fromPhone.copy(showsClubs = false, flags = mapOf(1 to south(10.0))), model.rounds)
+        model.receive(packet)
         assertEquals(Triple(130, true, null), model.display().let { Triple(it.toGo, it.isFlag, it.club) })
-        // Een vlag hoort bij deze ronde.
+        // Een vlag hoort bij deze ronde, ook als de telefoon er nog mee bezig is.
         model.finish()
         assertTrue(model().phone.flags.isEmpty())
+        time = time.plusSeconds(60)
+        model.start(haverleij, Loop.A, isFull = true)
+        model.receive(packet)
+        assertTrue(model.phone.flags.isEmpty())
+    }
+
+    @Test fun `slagen van telefoon en horloge komen samen, zonder dubbele of verdwenen slagen`() {
+        val model = model().apply { start(haverleij, Loop.A, isFull = true) }
+        val start = model.rounds.single()
+        fun phonePlays(hole: Int, strokes: Int, seconds: Long) =
+            Packet(rounds = listOf(start.updated(start.round.select(hole).setStrokes(strokes), time.plusSeconds(seconds).toEpochMilli())))
+        model.change { it.addStroke().addStroke() }
+        // Een andere hole komt erbij, een oudere wijziging op dezelfde hole telt niet, een nieuwere wel.
+        model.receive(phonePlays(2, 4, 0))
+        model.receive(phonePlays(1, 9, -60))
+        assertEquals(mapOf(1 to 2, 2 to 4), model.round?.strokes)
+        repeat(2) { model.receive(phonePlays(1, 5, 60)) }
+        assertEquals(mapOf(1 to 5, 2 to 4), model().round?.strokes)
+        assertEquals(1, model.round?.hole)
+        // De klok van de telefoon liep een minuut voor. Een tik op het horloge daarna blijft staan.
+        model.change { it.addStroke() }
+        model.receive(phonePlays(1, 5, 60))
+        assertEquals(6, model.round?.strokes?.get(1))
+    }
+
+    @Test fun `ronde beginnen en afsluiten op de telefoon`() {
+        val model = model()
+        val played = SharedRound(Round.start("the-duke", Loop.B, tee = Tee.BLUE, on = time))
+        model.receive(Packet(fromPhone, listOf(played)))
+        assertEquals("the-duke" to 10, model.course.id to model.round?.hole)
+        assertEquals(18.4, model.round?.player?.handicap)
+        model.change { it.addStroke() }
+        model.receive(Packet(fromPhone, listOf(played.copy(end = SharedRound.End.FINISHED))))
+        assertNull(model.round)
+        assertEquals(mapOf(10 to 1), model.rounds.single().round.strokes)
     }
 }
