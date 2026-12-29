@@ -7,7 +7,6 @@ permissions:
   contents: read
 concurrency:
   group: wear-${{ github.ref }}
-  cancel-in-progress: true
 defaults:
   run:
     working-directory: android
