@@ -4,8 +4,9 @@ import XCTest
 final class RoundUITests: XCTestCase {
     /// Laat bij een fout zien wat er op dat moment in beeld stond.
     override func record(_ issue: XCTIssue) {
+        let step = name.contains("testReturningHome") ? "foutmenu" : "fout"
         MainActor.assumeIsolated {
-            try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(filePath: "/tmp/pintracer-fout.png"))
+            try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(filePath: "/tmp/pintracer-\(step).png"))
         }
         super.record(issue)
     }
@@ -46,9 +47,9 @@ final class RoundUITests: XCTestCase {
             start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: distance, dy: 0)))
         }
         /// Terug door midden op het scherm te vegen, niet vanaf de rand.
-        func swipeBack() {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.6))
-                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.6)))
+        func swipeBack(until end: CGFloat = 0.98) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.6))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: end, dy: 0.6)))
         }
         func shot(_ name: String) throws {
             sleep(2)
@@ -122,6 +123,10 @@ final class RoundUITests: XCTestCase {
         expect(button("Twee keer rond"))
         XCTAssertFalse(button("Tweede 9").exists)
         try shot("bontebij")
+        // Halverwege loslaten: het scherm blijft staan, met titel.
+        swipeBack(until: 0.4)
+        try shot("halfterug")
+        expect(app.staticTexts["Nieuwe ronde"])
         swipeBack()
 
         // Een baan ingedrukt houden: meteen beginnen.
@@ -399,5 +404,27 @@ final class RoundUITests: XCTestCase {
         sleep(3)
         try shot("delen")
         XCTAssertTrue(app.otherElements["ActivityListView"].exists || app.navigationBars["UIActivityContentView"].exists)
+    }
+
+    /// Kaart wegschuiven en dan met de gouden knop naar het beginscherm, vijf keer: een gemiste tik in het menu valt zo op.
+    @MainActor
+    func testReturningHomeAfterMovingTheMap() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-demoHole", "6"]
+        app.launch()
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow While Using App"]
+        if allow.waitForExistence(timeout: 5) { allow.tap() }
+        let resume = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Verder op hole 6")).firstMatch
+        for round in 1...5 {
+            XCTAssertTrue(app.buttons["Meer"].waitForExistence(timeout: 10), "ronde \(round)")
+            app.maps.firstMatch.swipeDown()
+            app.maps.firstMatch.swipeDown()
+            app.buttons["Meer"].tap()
+            XCTAssertTrue(app.buttons["Beginscherm"].waitForExistence(timeout: 10), "ronde \(round)")
+            app.buttons["Beginscherm"].tap()
+            XCTAssertTrue(resume.waitForExistence(timeout: 10), "ronde \(round)")
+            resume.tap()
+        }
     }
 }

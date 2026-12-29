@@ -104,6 +104,22 @@ extension View {
     func creamRows() -> some View { listRowBackground(Color.cream).onCream() }
 }
 
+/// Grote titel als eerste regel van een lijst. De grote titel van iOS zelf verdwijnt als je terugveegt en halverwege loslaat.
+struct LargeTitle: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Section {
+            Text(text).font(.serif(40))
+                .foregroundStyle(Color.cream)
+                .accessibilityAddTraits(.isHeader)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+        }
+    }
+}
+
 struct TeePicker: View {
     let tees: [Tee]
     @Binding var tee: Tee

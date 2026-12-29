@@ -13,6 +13,7 @@ struct StartScreen: View {
 
     var body: some View {
         List {
+            LargeTitle("Nieuwe ronde")
             Section {
                 Label(course.name, systemImage: "mappin.and.ellipse").font(.headline)
             } header: {
@@ -85,7 +86,7 @@ struct StartScreen: View {
         }
         .listSectionSpacing(14)
         .forestList()
-        .navigationTitle("Nieuwe ronde")
+        .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $edited) { partner in
             PartnerScreen(partner: partner, course: course) { new in
                 if let index = model.partners.firstIndex(where: { $0.id == new.id }) {

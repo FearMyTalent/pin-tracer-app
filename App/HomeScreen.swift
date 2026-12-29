@@ -104,7 +104,7 @@ struct HomeScreen: View {
     private var rounds: some View {
         let played = (model.pinnedCourses + model.otherCourses).filter { course in model.history.contains { model.course(of: $0).id == course.id } }
         return List {
-            title("Rondes")
+            LargeTitle("Rondes")
             ForEach(played, id: \.id) { course in
                 let rounds = model.history.filter { model.course(of: $0).id == course.id }
                 Section {
@@ -135,7 +135,7 @@ struct HomeScreen: View {
 
     private var more: some View {
         List {
-            title("Meer")
+            LargeTitle("Meer")
             Section {
                 Button { page = .handicap } label: {
                     HStack {
@@ -170,16 +170,6 @@ struct HomeScreen: View {
             case .handicap: HandicapScreen()
             case .news: ChangelogScreen()
             }
-        }
-    }
-
-    private func title(_ text: String) -> some View {
-        Section {
-            Text(text).font(.serif(40))
-                .foregroundStyle(Color.cream)
-                .accessibilityAddTraits(.isHeader)
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
         }
     }
 
