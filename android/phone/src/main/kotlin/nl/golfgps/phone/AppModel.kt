@@ -86,12 +86,12 @@ class AppModel(context: Context) {
     private var stays = emptySet<Int>()
 
     // Midden in een ronde ga je direct verder op de hole.
-    private var playing by mutableStateOf(round != null)
+    private var holeIsOpen by mutableStateOf(round != null)
     /** Het holescherm staat open. Zonder dit staat een lopende ronde klaar op het beginscherm. */
     var isPlaying: Boolean
-        get() = playing
+        get() = holeIsOpen
         set(value) {
-            playing = value
+            holeIsOpen = value
             // Het holescherm begint altijd bij de hole, ook als je de kaart eerder had verschoven.
             following = true
         }
