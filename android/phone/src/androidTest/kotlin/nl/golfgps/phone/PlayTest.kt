@@ -206,7 +206,9 @@ class PlayTest {
         gone("Gepinde banen")
 
         // De Bonte Bij heeft twee teekleuren en geen losse tweede 9.
-        button("Golfpark De Bonte Bij").performScrollTo().performClick()
+        // Helemaal naar beneden, anders ligt de zwevende balk over de laatste baan.
+        button("Best Golf").performTouchInput { swipe(center, center - Offset(0f, 900f), 200) }
+        button("Golfpark De Bonte Bij").performClick()
         expect("Twee keer rond")
         assertFalse(exists(hasText("Blauw")))
         assertFalse(exists(shown("Tweede 9")))
@@ -214,7 +216,8 @@ class PlayTest {
         back()
 
         // Ingedrukt houden: meteen beginnen.
-        button("The Duke").performScrollTo().performTouchInput { longClick() }
+        button("Best Golf").performScrollTo()
+        button("The Duke").performTouchInput { longClick() }
         tap("Start hole 10 t/m 18")
         expect("Slagen: 0")
         assertEquals(10, model.round?.hole)

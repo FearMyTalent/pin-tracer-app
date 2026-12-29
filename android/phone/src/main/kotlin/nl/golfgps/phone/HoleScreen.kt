@@ -344,15 +344,15 @@ private fun SwipePanel(round: Round, isSimple: Boolean, content: @Composable () 
                     .then(if (isSimple) Modifier else Modifier.navigationBarsPadding())
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = if (isSimple) 12.dp else 16.dp).padding(top = 12.dp, bottom = 8.dp),
-                Arrangement.spacedBy(if (isSmallScreen()) 6.dp else 10.dp),
+                Arrangement.spacedBy(if (isLowScreen()) 7.dp else 10.dp),
             ) { content() }
         }
     }
 }
 
-/** Een kleine, oudere telefoon: dan krijgt het paneel minder hoogte, zodat er kaart overblijft. */
+/** Op een lagere telefoon krijgt het paneel minder hoogte, zodat er kaart overblijft. */
 @Composable
-private fun isSmallScreen() = LocalConfiguration.current.screenHeightDp < 700
+private fun isLowScreen() = LocalConfiguration.current.screenHeightDp < 800
 
 @Composable
 private fun HoleBadge(hole: Hole) = Box(Modifier.size(48.dp, 40.dp).clip(RoundedCornerShape(12.dp)).background(Gold), Alignment.Center) {
@@ -607,7 +607,7 @@ private fun Distances(state: Display, hole: Hole) = Column(Modifier.fillMaxWidth
     Box(Modifier.fillMaxWidth()) {
         Column(Modifier.align(Alignment.Center).clearAndSetSemantics { contentDescription = label }, horizontalAlignment = Alignment.CenterHorizontally) {
             Text(state.title, color = Caption, style = Type.small)
-            val size = if (isSmallScreen()) 54 else 76
+            val size = if (LocalConfiguration.current.screenHeightDp < 700) 54 else if (isLowScreen()) 64 else 76
             Text(state.toGo.orDash(), fontSize = size.sp, lineHeight = (size + 2).sp, fontWeight = FontWeight.Bold)
         }
         val origin = state.origin
