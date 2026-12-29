@@ -53,6 +53,11 @@ jobs:
           disable-animations: true
           working-directory: android
           script: ./gradlew --configure-on-demand :wear:connectedReleaseAndroidTest
+      - name: Uitslag en schermen in het log
+        if: always()
+        run: |
+          pip install -q pillow
+          python3 wear/report.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
