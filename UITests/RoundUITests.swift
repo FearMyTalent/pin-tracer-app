@@ -23,6 +23,18 @@ final class RoundUITests: XCTestCase {
             try XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(filePath: "/tmp/pintracer-\(name).png"))
         }
 
+        // Het versienummer onderaan opent de lijst, met deze versie bovenaan.
+        app.swipeUp()
+        let version = button("Versie ")
+        expect(version)
+        try shot("versie")
+        let number = try XCTUnwrap(version.label.firstMatch(of: /Versie [0-9.]+/)).output
+        tap(version)
+        expect(app.descendants(matching: .any)[String(number)].firstMatch)
+        try shot("nieuw")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.swipeDown()
+
         // Clubs: bewaard zonder op "Klaar" te tikken.
         try shot("begin")
         tap(button("Mijn tas"))

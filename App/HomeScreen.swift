@@ -79,6 +79,12 @@ struct HomeScreen: View {
                     }
                     .creamRows()
                 }
+                Section {
+                    NavigationLink { ChangelogScreen() } label: {
+                        LabeledContent("Versie \(ChangelogScreen.current)") { Text("Wat is er nieuw").foregroundStyle(Color.caption) }
+                    }
+                }
+                .creamRows()
             }
             .forestList()
             // Hier en niet bij de regel zelf: die is licht, en dan is "Annuleer" donkergroen op donker.

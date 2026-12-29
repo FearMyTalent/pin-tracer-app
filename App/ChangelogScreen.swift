@@ -1,0 +1,66 @@
+import SwiftUI
+
+/// Wat er per versie nieuw is. Nieuwe versie: bovenaan toevoegen en MARKETING_VERSION in project.yml ophogen.
+struct ChangelogScreen: View {
+    private static let versions: [(number: String, date: String, changes: [String])] = [
+        ("1.5", "29 december 2026", [
+            "Versienummer op het beginscherm, met deze lijst",
+            "Kopje op de scorekaart past weer op één regel",
+        ]),
+        ("1.4", "29 december 2026", [
+            "Stableford: vul je handicap één keer in, de app telt je punten",
+            "Advies gaat om water en bunkers heen, bijvoorbeeld \"7i komt in het water: neem 5h\"",
+            "Lengtes, stroke indexen en teeplekken bijgewerkt",
+            "Gele lus en Rode lus bij De Haverleij en De Loonsche Duynen",
+            "Hole 13 van The Duke wijst de juiste green aan",
+            "Donker randje om het pijltje",
+        ]),
+        ("1.3", "29 december 2026", [
+            "Klein, open pijltje bij de tee in de speelrichting",
+            "Nieuw clublogo op de kaart",
+            "Lopende ronde verwijderen door te vegen",
+            "De Bonte Bij één of twee keer rond",
+        ]),
+        ("1.2", "28 december 2026", [
+            "Vier banen erbij: The Duke, De Haverleij, De Loonsche Duynen en De Bonte Bij",
+            "Banen pinnen op het beginscherm",
+            "18 holes, ook te beginnen op hole 10",
+            "Mijn tas met hooguit 14 clubs",
+            "Bunkers en water op de kaart, met schakelaars",
+            "Plek vastzetten met een dubbeltik en GPS opnieuw starten",
+            "Nieuw uiterlijk in groen, crème en goud",
+        ]),
+        ("1.1", "28 december 2026", [
+            "Clubkeuze met bereik op de kaart en clubadvies",
+            "Afstandslijnen elke 50 meter",
+            "Midden green groot in beeld",
+        ]),
+        ("1.0", "28 december 2026", [
+            "Eerste versie: Best Golf, afstand tot de green, slagen en scorekaart",
+        ]),
+    ]
+
+    /// Zoals "1.5 (build 105)".
+    static var current: String {
+        let info = Bundle.main.infoDictionary
+        return "\(info?["CFBundleShortVersionString"] ?? "") (build \(info?["CFBundleVersion"] ?? ""))"
+    }
+
+    var body: some View {
+        List {
+            ForEach(Self.versions, id: \.number) { version in
+                Section {
+                    ForEach(version.changes, id: \.self) { Text($0) }
+                } header: {
+                    SectionTitle("Versie \(version.number)")
+                } footer: {
+                    Text(version.date).foregroundStyle(Color.sage)
+                }
+                .creamRows()
+            }
+        }
+        .forestList()
+        .navigationTitle("Wat is er nieuw")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
