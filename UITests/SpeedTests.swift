@@ -5,7 +5,8 @@ final class SpeedTests: XCTestCase {
     @MainActor
     private func demo(_ arguments: String...) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-demoHole", "6", "-demoWind", "320"] + arguments
+        // De tiktest laat het eenvoudige scherm en de knoppen voor chips en putts aan staan.
+        app.launchArguments = ["-demoHole", "6", "-demoWind", "320", "-showsSimple", "NO", "-showsPutts", "NO"] + arguments
         return app
     }
 
