@@ -5,6 +5,7 @@ struct ChangelogScreen: View {
     private static let versions: [(number: String, date: String, changes: [String])] = [
         ("1.6", "29 december 2026", [
             "Meer goud in de app: de plusknop, je gekozen tee, je punten en je scores onder par",
+            "Eenvoudig scherm is donkergroen, met witte cijfers",
             "Clublijst op de kaart is bij elke hole weer ingeklapt",
         ]),
         ("1.5", "29 december 2026", [

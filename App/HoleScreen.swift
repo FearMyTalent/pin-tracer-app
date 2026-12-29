@@ -28,6 +28,7 @@ struct HoleScreen: View {
             VStack(spacing: 0) {
                 if isSimple {
                     simpleHeader(hole)
+                    bigNumber(state)
                 } else {
                     map(hole, tee, state, advice)
                         .overlay(alignment: .top) { header(hole) }
@@ -36,17 +37,25 @@ struct HoleScreen: View {
                         .onAppear { model.following = true }
                 }
                 VStack(spacing: 10) {
-                    if isSimple { bigNumber(state) } else { distances(state, hole, advice?.club) }
+                    if isSimple { mapButton } else { distances(state, hole, advice?.club) }
                     strokeCounter(hole)
                     navigation
                 }
-                .padding(.horizontal)
-                .padding(.top, 14)
+                .padding(.horizontal, isSimple ? 12 : 16)
+                .padding(.top, isSimple ? 12 : 14)
+                .padding(.bottom, isSimple ? 8 : 0)
                 .onCream()
-                .background { UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28).fill(Color.cream).ignoresSafeArea() }
+                .background {
+                    if isSimple {
+                        RoundedRectangle(cornerRadius: 28).fill(Color.cream)
+                    } else {
+                        UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28).fill(Color.cream).ignoresSafeArea()
+                    }
+                }
+                .padding(.horizontal, isSimple ? 10 : 0)
             }
             .foregroundStyle(Color.cream)
-            .background(Color.forest)
+            .background { ForestBackground() }
             // Groter past niet naast elkaar; de belangrijkste getallen zijn al groot.
             .dynamicTypeSize(...DynamicTypeSize.xLarge)
             .onChange(of: round.hole) {
@@ -110,7 +119,7 @@ struct HoleScreen: View {
                     .minimumScaleFactor(0.3)
                 HStack(spacing: 14) {
                     Rectangle().fill(Color.gold).frame(height: 3)
-                    Text("meter").font(.title.bold()).foregroundStyle(Color.caption)
+                    Text("meter").font(.title.bold()).foregroundStyle(Color.photoGold)
                     Rectangle().fill(Color.gold).frame(height: 3)
                 }
                 .padding(.horizontal, 28)
@@ -119,16 +128,19 @@ struct HoleScreen: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(state.green.map { "Midden green \($0.middle) meter" } ?? "Afstand onbekend")
-            VStack(spacing: 10) {
-                if let notice = state.notice { noticeBar(notice, state) }
-                Button { opensMap = true } label: {
-                    Label("Kaart", systemImage: "map.fill")
-                        .font(.title3.bold())
-                        .foregroundStyle(Color.cream)
-                        .frame(maxWidth: .infinity, minHeight: 56)
-                        .background(Color.pine, in: .rect(cornerRadius: 22))
-                }
-            }
+            if let notice = state.notice { noticeBar(notice, state) }
+        }
+        .padding(.horizontal)
+        .padding(.bottom, 10)
+    }
+
+    private var mapButton: some View {
+        Button { opensMap = true } label: {
+            Label("Kaart", systemImage: "map.fill")
+                .font(.title3.bold())
+                .foregroundStyle(Color.cream)
+                .frame(maxWidth: .infinity, minHeight: 56)
+                .background(Color.pine, in: .rect(cornerRadius: 22))
         }
     }
 

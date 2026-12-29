@@ -72,15 +72,20 @@ extension Tee {
     }
 }
 
+/// Bosgroen met hoogtelijnen.
+struct ForestBackground: View {
+    var body: some View {
+        Color.forest
+            .overlay { Image("contours").resizable().scaledToFill().opacity(0.09).accessibilityHidden(true) }
+            .clipped()
+            .ignoresSafeArea()
+    }
+}
+
 extension View {
-    /// Achtergrond van alle lijsten: bosgroen met hoogtelijnen.
+    /// Achtergrond van alle lijsten.
     func forestList() -> some View {
-        scrollContentBackground(.hidden).background {
-            Color.forest
-                .overlay { Image("contours").resizable().scaledToFill().opacity(0.09).accessibilityHidden(true) }
-                .clipped()
-                .ignoresSafeArea()
-        }
+        scrollContentBackground(.hidden).background { ForestBackground() }
     }
 
     /// Donkere tekst op een crème vlak, terwijl de app zelf donker blijft.
