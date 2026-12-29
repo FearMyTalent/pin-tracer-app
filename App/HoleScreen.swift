@@ -104,7 +104,7 @@ struct HoleScreen: View {
             hazards: model.course.hazards.filter { $0.kind == .water ? showsWater : showsBunkers }, showsLines: showsLines,
             position: state.origin, isStale: state.isStale, target: model.target,
             club: showsClubs ? model.clubs.first { $0.name == model.club } : nil, closeUp: model.closeUp,
-            isLocked: model.spot != nil, hasDot: model.spot == nil && model.reading != .away, following: $model.following,
+            isLocked: model.spot != nil, following: $model.following,
             onTap: { model.target = $0 }, onDoubleTap: { model.lock(at: $0) }
         )
         .ignoresSafeArea(edges: .top)

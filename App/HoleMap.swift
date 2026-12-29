@@ -17,8 +17,6 @@ struct HoleMap: UIViewRepresentable {
     let closeUp: Bool
     /// De speler heeft zijn plek zelf aangewezen: verberg de GPS-stip.
     let isLocked: Bool
-    /// De GPS-stip staat op `position`, dus het pijltje moet ernaast.
-    let hasDot: Bool
     @Binding var following: Bool
     let onTap: (Coordinate?) -> Void
     let onDoubleTap: (Coordinate) -> Void
@@ -126,8 +124,8 @@ struct HoleMap: UIViewRepresentable {
         private let pin = MKPointAnnotation()
         private let flag = MKPointAnnotation()
         private let aim = MKPointAnnotation()
+        private let spot = MKPointAnnotation()
         private var direction = 0.0
-        private var hasDot = false
         private var lastTap = (time: Date.distantPast, before: Coordinate?.none)
 
         private struct Frame { let hole: Int; let closeUp: Bool; let start: Coordinate; let size: CGSize }
@@ -168,24 +166,26 @@ struct HoleMap: UIViewRepresentable {
                 map.addAnnotation(flag)
             }
             drawAim(map)
+            drawSpot(map)
             drawMarks(map)
             drawMeasurement(map)
             frameIfNeeded(map)
         }
 
-        /// Pijltje bij de plek waar je vanaf slaat, in de speelrichting van de hole.
+        /// Vast pijltje bij de tee, in de speelrichting van de hole.
         private func drawAim(_ map: MKMapView) {
-            if map.showsUserLocation == shown.isLocked { map.showsUserLocation = !shown.isLocked }
-            // Op de green is er geen speelrichting meer.
-            guard let place = shown.position, !contains(shown.hole.green, place) else { return map.removeAnnotation(aim) }
-            if hasDot != shown.hasDot {
-                hasDot = shown.hasDot
-                map.removeAnnotation(aim)
-            }
-            direction = playDirection(from: place, hole: shown.hole)
-            aim.coordinate = place.location
+            direction = playDirection(from: shown.tee, hole: shown.hole)
+            aim.coordinate = shown.tee.location
             map.addAnnotation(aim)
             turnAim(map)
+        }
+
+        /// Een vastgezette plek krijgt dezelfde stip als de GPS, die dan verborgen is.
+        private func drawSpot(_ map: MKMapView) {
+            if map.showsUserLocation == shown.isLocked { map.showsUserLocation = !shown.isLocked }
+            guard shown.isLocked, let place = shown.position else { return map.removeAnnotation(spot) }
+            spot.coordinate = place.location
+            map.addAnnotation(spot)
         }
 
         private func turnAim(_ map: MKMapView) {
@@ -197,20 +197,22 @@ struct HoleMap: UIViewRepresentable {
 
         private func aimView(_ map: MKMapView) -> MKAnnotationView {
             let view = MKAnnotationView(annotation: aim, reuseIdentifier: nil)
-            let size = CGSize(width: 84, height: 84), hasDot = hasDot
-            // De punt wijst omhoog; `turnAim` draait het geheel om het midden. Naast de GPS-stip, of zonder die stip precies op de plek.
-            let top: CGFloat = hasDot ? 14 : 35.5
+            let size = CGSize(width: 84, height: 84)
+            // De punt wijst omhoog; `turnAim` draait het geheel om het midden. Net voor de tee, zodat de GPS-stip er niet overheen valt.
             let picture = UIImageView(image: UIGraphicsImageRenderer(size: size).image { _ in
                 let arrow = UIBezierPath()
-                arrow.move(to: CGPoint(x: 42, y: top))
-                arrow.addLine(to: CGPoint(x: 48, y: top + 13))
-                arrow.addLine(to: CGPoint(x: 42, y: top + 9))
-                arrow.addLine(to: CGPoint(x: 36, y: top + 13))
-                arrow.close()
-                arrow.lineJoinStyle = .round
-                arrow.lineWidth = 2.5
-                UIColor(.forest).setStroke()
-                arrow.stroke()
+                // Eerst de buitenrand, dan het gat.
+                let outlines: [[(CGFloat, CGFloat)]] = [
+                    [(0, 0), (5.77, 15), (0, 11.54), (-5.77, 15)], [(0, 3.55), (3.25, 12), (0, 10.06), (-3.25, 12)],
+                ]
+                for corners in outlines {
+                    for (index, corner) in corners.enumerated() {
+                        let point = CGPoint(x: 42 + corner.0, y: 12 + corner.1)
+                        if index == 0 { arrow.move(to: point) } else { arrow.addLine(to: point) }
+                    }
+                    arrow.close()
+                }
+                arrow.usesEvenOddFillRule = true
                 UIColor(.photoGold).setFill()
                 arrow.fill()
             })
@@ -222,6 +224,21 @@ struct HoleMap: UIViewRepresentable {
             view.isUserInteractionEnabled = false
             view.isAccessibilityElement = true
             view.accessibilityLabel = "Speelrichting"
+            return view
+        }
+
+        private func spotView() -> MKAnnotationView {
+            let view = MKAnnotationView(annotation: spot, reuseIdentifier: nil)
+            view.image = UIGraphicsImageRenderer(size: CGSize(width: 22, height: 22)).image { _ in
+                UIColor.white.setFill()
+                UIBezierPath(ovalIn: CGRect(x: 0, y: 0, width: 22, height: 22)).fill()
+                UIColor.systemBlue.setFill()
+                UIBezierPath(ovalIn: CGRect(x: 3, y: 3, width: 16, height: 16)).fill()
+            }
+            view.displayPriority = .required
+            view.isUserInteractionEnabled = false
+            view.isAccessibilityElement = true
+            view.accessibilityLabel = "Vastgezette plek"
             return view
         }
 
@@ -317,6 +334,7 @@ struct HoleMap: UIViewRepresentable {
             if let label = annotation as? MKPointAnnotation, markLabels.contains(label) { return markView(label) }
             if let sign = annotation as? MKPointAnnotation, hazardSigns.contains(sign) { return signView(sign) }
             if annotation === aim { return aimView(mapView) }
+            if annotation === spot { return spotView() }
             guard annotation === pin || annotation === flag else { return nil }
             let view = MKAnnotationView(annotation: annotation, reuseIdentifier: nil)
             let isFlag = annotation === flag

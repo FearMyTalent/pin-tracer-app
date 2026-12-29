@@ -132,6 +132,7 @@ final class RoundUITests: XCTestCase {
         place.doubleTap()
         try shot("vast")
         expect(app.staticTexts["Plek vastgezet"])
+        expect(app.descendants(matching: .any)["Vastgezette plek"].firstMatch)
         XCTAssertNotEqual(toGreen.label, byGPS)
         XCTAssertFalse(measured.exists)
         tap(app.buttons["Losmaken"])
