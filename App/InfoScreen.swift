@@ -29,7 +29,7 @@ struct InfoScreen: View {
                 Section {
                     Toggle("Eenvoudig scherm", isOn: $showsSimple)
                 } footer: {
-                    Text("Alleen de meters in het groot, je slagen en de scorekaart. De kaart open je met een knop.").foregroundStyle(Color.sage)
+                    Text("Alleen de meters in het groot, je slagen en de scorekaart. De kaart open je met een knop.").smallPrint()
                 }
                 .creamRows()
                 Section {
@@ -42,7 +42,7 @@ struct InfoScreen: View {
                 } header: {
                     SectionTitle("Op het scherm")
                 } footer: {
-                    Text("Zet clubs en advies uit bij wedstrijden en rondes voor je handicap. Clubadvies mag dan niet (golfregel 4.3a). De wind gaat dan ook uit.").foregroundStyle(Color.sage)
+                    Text("Zet clubs en advies uit bij wedstrijden en rondes voor je handicap. Clubadvies mag dan niet (golfregel 4.3a). De wind gaat dan ook uit.").smallPrint()
                 }
                 .creamRows()
                 Section {

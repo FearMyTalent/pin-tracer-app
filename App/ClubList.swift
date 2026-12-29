@@ -21,7 +21,7 @@ struct ClubList: View {
     var body: some View {
         List {
             Section {} footer: {
-                Text("Tik op een club om hem in je tas te doen of eruit te halen. Vul in hoe ver je hem ongeveer slaat. Je mag 14 clubs mee de baan op, met de putter erbij.").font(.subheadline).foregroundStyle(Color.sage)
+                Text("Tik op een club om hem in je tas te doen of eruit te halen. Vul in hoe ver je hem ongeveer slaat. Je mag 14 clubs mee de baan op, met de putter erbij.").smallPrint()
             }
             ForEach(Self.groups, id: \.title) { group in
                 Section {

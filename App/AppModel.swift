@@ -229,10 +229,8 @@ final class AppModel {
         bag = Bag(["P"] + clubMeters.keys)
         club = UserDefaults.standard.string(forKey: "demoClub")
         note = mates ? "Links houden, rechts staat water" : ""
-        if mates {
-            // Het plaatje om te delen, zodat het bij de schermafbeeldingen komt.
-            Task { try? SharedCard(round: demo, course: played).png()?.write(to: URL(filePath: "/tmp/pintracer-deel.png")) }
-        }
+        // Het plaatje om te delen, zodat het bij de schermafbeeldingen komt.
+        Task { try? SharedCard(round: demo, course: played).png()?.write(to: URL(filePath: "/tmp/pintracer-\(mates ? "deelgroep" : "deel").png")) }
         if UserDefaults.standard.bool(forKey: "demoReset") {
             Task {
                 try? await Task.sleep(for: .seconds(4))

@@ -49,8 +49,11 @@ struct HoleScreen: View {
                     } else {
                         if !model.note.isEmpty { noteLine }
                         distances(state, hole, advice?.club)
-                        if let wind, let origin = state.origin, let green = state.green, !state.isStale {
-                            windLine(wind, playDirection(from: origin, hole: hole), green.middle)
+                        // Ook zonder actuele plek: als de regel verdwijnt, verspringt de kaart.
+                        if let wind {
+                            windLine(wind, playDirection(from: state.origin ?? tee, hole: hole), state.green?.middle)
+                                .compositingGroup()
+                                .opacity(state.isStale ? 0.4 : 1)
                         }
                     }
                     if !round.partners.isEmpty { seatPicker }
@@ -156,7 +159,8 @@ struct HoleScreen: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(state.green.map { "Midden green \($0.middle) meter" } ?? "Afstand onbekend")
-            if let notice = state.notice { noticeBar(notice, state) }
+            // Houdt altijd plek, anders verspringt het getal.
+            noticeBar(state.notice ?? " ", state).opacity(state.notice == nil ? 0 : 1).accessibilityHidden(state.notice == nil)
         }
         .padding(.horizontal)
         .padding(.bottom, 10)
@@ -183,7 +187,7 @@ struct HoleScreen: View {
                         Circle().fill(round.tee.color).frame(width: 10, height: 10)
                         Text("\(hole.lengths[round.tee].map { "\($0) m" } ?? "–") vanaf \(round.tee.label.lowercased())")
                     }
-                    .font(.subheadline)
+                    .font(.subheadline.weight(.medium))
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
@@ -259,6 +263,9 @@ struct HoleScreen: View {
                     }
                 }
                 .frame(maxHeight: .infinity, alignment: .top)
+                // Boven de knoppen, zodat die blijven staan als er een melding bij komt.
+                if !state.isStale, let advice, let avoided = advice.avoided { warning(advice, avoided) }
+                if let notice = state.notice { noticeBar(notice, state) }
                 HStack {
                     Spacer()
                     if !model.following {
@@ -277,8 +284,6 @@ struct HoleScreen: View {
                             model.closeUp ? "arrow.down.right.and.arrow.up.left" : "flag.fill")
                     }
                 }
-                if let advice, let avoided = advice.avoided { warning(advice, avoided) }
-                if let notice = state.notice { noticeBar(notice, state) }
             }
             .padding(.horizontal, 10)
             .padding(.top, HoleMap.headerHeight)
@@ -307,7 +312,7 @@ struct HoleScreen: View {
                         Button { model.club = isChosen ? nil : club.name } label: {
                             VStack(spacing: 0) {
                                 Text(club.name).font(.headline)
-                                Text("\(club.meters)").font(.caption).monospacedDigit()
+                                Text("\(club.meters)").font(.caption.bold()).monospacedDigit()
                             }
                             .frame(width: 54, height: 44)
                             .foregroundStyle(isChosen || isAdvice ? Color.forest : Color.cream)
@@ -344,7 +349,7 @@ struct HoleScreen: View {
                     .frame(minHeight: 44)
             }
         }
-        .font(.subheadline)
+        .font(.subheadline.weight(.medium))
         .padding(.horizontal, 14)
         .frame(minHeight: 36)
         .foregroundStyle(model.spot == nil ? Color.cream : Color.forest)
@@ -356,13 +361,12 @@ struct HoleScreen: View {
         func text(_ meters: Int?) -> String { meters.map { "\($0)" } ?? "–" }
         let front = text(state.green?.front), middle = text(state.green?.middle), back = text(state.green?.back)
         return VStack(spacing: 0) {
-            Text("Midden green").font(.subheadline).foregroundStyle(Color.caption)
+            Text("Midden green").font(.subheadline.weight(.medium)).foregroundStyle(Color.caption)
             Text(middle).font(.system(size: 80, weight: .bold, design: .rounded)).frame(height: 82)
             Text("Voor \(Text(front).bold())   Achter \(Text(back).bold())").font(.callout)
         }
         .monospacedDigit()
         .frame(maxWidth: .infinity)
-        .opacity(state.isStale ? 0.4 : 1)
         .padding(.top, 4)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
@@ -382,17 +386,16 @@ struct HoleScreen: View {
                         .accessibilityLabel("\(name), \(hazard.near) tot \(hazard.far) meter")
                     }
                 }
-                .font(.subheadline)
+                .font(.subheadline.weight(.medium))
                 .monospacedDigit()
-                .opacity(state.isStale ? 0.4 : 1)
             }
         }
         .overlay(alignment: .trailing) {
             if let club = advice {
                 VStack(spacing: 0) {
-                    Text("Advies").font(.subheadline)
+                    Text("Advies").font(.subheadline.weight(.medium))
                     Text(club.name).font(.system(size: 32, weight: .bold, design: .rounded))
-                    Text("\(club.meters) m").font(.subheadline)
+                    Text("\(club.meters) m").font(.subheadline.weight(.medium))
                 }
                 .foregroundStyle(Color.forest)
                 .frame(width: 76)
@@ -402,6 +405,8 @@ struct HoleScreen: View {
                 .accessibilityLabel("Advies: \(club.name), \(club.meters) meter")
             }
         }
+        .compositingGroup()
+        .opacity(state.isStale ? 0.4 : 1)
     }
 
     private func editNote() {
@@ -420,8 +425,10 @@ struct HoleScreen: View {
     }
 
     /// Wind ten opzichte van de speelrichting: pijltje omhoog is wind mee.
-    private func windLine(_ wind: Wind, _ direction: Double, _ meters: Int) -> some View {
-        let speed = Int(wind.speed.rounded()), plays = wind.plays(meters, toward: direction)
+    private func windLine(_ wind: Wind, _ direction: Double, _ meters: Int?) -> some View {
+        let speed = Int(wind.speed.rounded()), plays = meters.map { wind.plays($0, toward: direction) }
+        // Bij een putt of een tikje naar de green zegt het niets.
+        let distance = plays == meters || (meters ?? 0) < 30 ? "" : ", speelt als \(plays ?? 0) m"
         let side = switch wind.side(toward: direction) {
         case .behind: "mee"
         case .against: "tegen"
@@ -436,8 +443,7 @@ struct HoleScreen: View {
                     .background(Color.gold, in: .circle)
                     .accessibilityHidden(true)
             }
-            // Bij een putt of een tikje naar de green zegt het niets.
-            Text(speed == 0 ? "Geen wind" : "Wind \(speed) m/s \(side)" + (plays == meters || meters < 30 ? "" : ", speelt als \(plays) m"))
+            Text(speed == 0 ? "Geen wind" : "Wind \(speed) m/s \(side)\(distance)")
                 .font(.subheadline.bold())
         }
         .frame(maxWidth: .infinity, minHeight: 28)
@@ -468,7 +474,7 @@ struct HoleScreen: View {
                         Text(player.0).lineLimit(1).minimumScaleFactor(0.7)
                         Text(count).bold().monospacedDigit()
                     }
-                    .font(.subheadline)
+                    .font(.subheadline.weight(.medium))
                     .padding(.horizontal, 6)
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .background(index == seat ? Color.gold : Color.sage.opacity(0.28), in: .rect(cornerRadius: 14))
@@ -486,7 +492,7 @@ struct HoleScreen: View {
                 Text(seat == 0 ? "Slagen" : "Slagen \(round.names[seat])").font(.title3.bold()).lineLimit(1).minimumScaleFactor(0.6)
                 if !isSimple, let extra = own.extraStrokes(on: hole, of: model.course) {
                     Text(points.map { "\(extra) extra, \(pointsText($0))" } ?? "\(extra) extra")
-                        .font(.subheadline)
+                        .font(.subheadline.weight(.medium))
                         .foregroundStyle(Color.caption)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
@@ -575,7 +581,6 @@ private struct Display {
     var needsSettings = false
     var notice: String?
     var green: GreenDistances?
-    /// Alleen met een actuele afstand.
     var advice: Advice?
 
     init(model: AppModel, hole: Hole, tee: Coordinate, wind: Wind?) {
@@ -597,12 +602,20 @@ private struct Display {
             case .searching(let last):
                 origin = last
                 isStale = true
-                notice = "Zoekt GPS"
+                notice = last == nil ? "Zoekt GPS" : "Geen gps. Houd je iPhone vrij"
             case .away: notice = "Niet op de baan: gemeten vanaf tee \(model.round?.tee.label.lowercased() ?? "")"
+            }
+            if let fix = model.location.fix, reading.origin(tee: tee) != nil {
+                let age = Int(model.now.timeIntervalSince(fix.time))
+                if model.location.isRestarting {
+                    notice = "Zoekt je plek opnieuw"
+                } else if age > 10, reading != .away {
+                    notice = "Laatste meting \(age) s geleden"
+                }
             }
         }
         green = origin.map { greenDistances(from: $0, green: hole.green) }
-        if !isStale { advice = origin.flatMap { GolfCore.advice(from: $0, hole: hole, clubs: model.clubs, wind: wind) } }
+        advice = origin.flatMap { GolfCore.advice(from: $0, hole: hole, clubs: model.clubs, wind: wind) }
     }
 }
 

@@ -25,7 +25,7 @@ struct StartScreen: View {
                 SectionTitle("Van welke tee speel je?")
             } footer: {
                 if model.player.handicap != nil, courseHandicap(nil) == nil {
-                    Text("Voor deze tee heeft de app geen handicaptabel van de club. Je krijgt dan geen Stablefordpunten.").foregroundStyle(Color.sage)
+                    Text("Voor deze tee heeft de app geen handicaptabel van de club. Je krijgt dan geen Stablefordpunten.").smallPrint()
                 }
             }
             .creamRows()
@@ -43,7 +43,7 @@ struct StartScreen: View {
                 SectionTitle("Medespelers")
             } footer: {
                 if !model.partners.isEmpty {
-                    Text("Vink aan wie er meeloopt, hooguit drie. Veeg naar links om iemand te verwijderen.").foregroundStyle(Color.sage)
+                    Text("Vink aan wie er meeloopt, hooguit drie. Veeg naar links om iemand te verwijderen.").smallPrint()
                 }
             }
             .creamRows()
@@ -79,7 +79,7 @@ struct StartScreen: View {
             }
             if model.round?.playedHoles.isEmpty == false {
                 Section {} footer: {
-                    Text("Je lopende ronde wordt bewaard bij Eerdere rondes.").foregroundStyle(Color.sage)
+                    Text("Je lopende ronde wordt bewaard bij Eerdere rondes.").smallPrint()
                 }
             }
         }
@@ -109,7 +109,7 @@ struct StartScreen: View {
                     VStack(alignment: .leading) {
                         Text(partner.name).font(.headline)
                         Text("Tee \(tee.label.lowercased())\(partner.player.handicap.map { ", handicap \(handicapText($0))" } ?? "")")
-                            .font(.subheadline)
+                            .font(.subheadline.weight(.medium))
                             .foregroundStyle(Color.caption)
                     }
                     Spacer()

@@ -32,14 +32,15 @@ import Testing
     @Test func missingInvalidOrOldFix() {
         #expect(reading(fix: nil, now: now, course: course) == .searching(last: nil))
         #expect(read(-1) == .searching(last: nil))
-        #expect(read(5, age: 10) == .good(tee))
-        #expect(read(5, age: 11) == .searching(last: tee))
+        #expect(read(5, age: 30) == .good(tee))
+        #expect(read(5, age: 31) == .searching(last: tee))
     }
 
     @Test func farFromTheCourse() {
         #expect(read(5, at: north(900)) == .good(north(900)))
         #expect(read(5, at: north(1100)) == .away)
-        #expect(read(5, age: 11, at: north(1100)) == .searching(last: nil))
+        #expect(read(5, age: 600, at: north(1100)) == .away)
+        #expect(read(5, age: 601, at: north(1100)) == .searching(last: nil))
         #expect(read(3000, at: north(1100)) == .poor(north(1100), meters: 3000))
     }
 

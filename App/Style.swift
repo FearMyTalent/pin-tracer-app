@@ -5,9 +5,9 @@ import SwiftUI
 extension Color {
     static let forest = Color(red: 0.078, green: 0.176, blue: 0.141)
     /// Bijschriften op crème. Het gewone grijs is in de zon te licht.
-    static let caption = Color.forest.opacity(0.75)
+    static let caption = Color.forest.opacity(0.85)
     static let pine = Color(red: 0.157, green: 0.329, blue: 0.263)
-    static let sage = Color(red: 0.663, green: 0.725, blue: 0.635)
+    static let sage = Color(red: 0.635, green: 0.725, blue: 0.692)
     static let cream = Color(red: 0.969, green: 0.961, blue: 0.937)
     /// Alleen voor vlakken met donkere tekst en voor sierlijnen.
     static let gold = Color(red: 0.718, green: 0.608, blue: 0.388)
@@ -57,6 +57,8 @@ struct SectionTitle: View {
             Rectangle().fill(Color.gold.opacity(0.7)).frame(height: 1)
         }
         .padding(.bottom, 2)
+        // Begint op dezelfde lijn als de titel en de blokken.
+        .listRowInsets(.horizontal, 0)
     }
 }
 
@@ -91,6 +93,11 @@ extension View {
     /// Donkere tekst op een crème vlak, terwijl de app zelf donker blijft.
     func onCream() -> some View {
         foregroundStyle(Color.forest).tint(.pine).environment(\.colorScheme, .light)
+    }
+
+    /// Uitleg onder een blok. Stevig en licht, voor in de zon.
+    func smallPrint() -> some View {
+        font(.subheadline.weight(.semibold)).foregroundStyle(Color.cream.opacity(0.88))
     }
 
     /// Een blok in een lijst.

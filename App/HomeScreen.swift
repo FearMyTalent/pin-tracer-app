@@ -27,7 +27,7 @@ struct HomeScreen: View {
                             HStack {
                                 VStack(alignment: .leading) {
                                     Text("Verder op hole \(round.hole)").font(.title2.bold())
-                                    Text("\(model.course.name), \(model.course.label(round))").font(.subheadline)
+                                    Text("\(model.course.name), \(model.course.label(round))").font(.subheadline.weight(.medium))
                                 }
                                 Spacer()
                                 Image(systemName: "play.fill").font(.title2)
@@ -149,7 +149,7 @@ private struct CourseRow: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(course.name).font(.serif(24))
             Text("\(holes.count) holes, par \(holes.map(\.par).reduce(0, +))")
-                .font(.subheadline)
+                .font(.subheadline.weight(.medium))
                 .foregroundStyle(Color.caption)
         }
         .padding(.vertical, 8)
@@ -177,13 +177,13 @@ private struct HistoryRow: View {
             VStack(alignment: .leading) {
                 Text(round.startedOn, format: .dateTime.day().month(.wide).year()).font(.headline)
                 Text("\(round.strokes.count) holes, tee \(round.tee.label.lowercased())\(round.points(on: course).map { ", \(pointsText($0))" } ?? "")")
-                    .font(.subheadline)
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(Color.caption)
             }
             Spacer()
             VStack(alignment: .trailing) {
                 Text("\(score.strokes)").font(.title2.bold())
-                Text(score.toParText).font(.subheadline).foregroundStyle(Color.pine)
+                Text(score.toParText).font(.subheadline.weight(.medium)).foregroundStyle(Color.pine)
             }
             .monospacedDigit()
         }

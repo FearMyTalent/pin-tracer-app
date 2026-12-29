@@ -35,8 +35,9 @@ public func reading(fix: Fix?, now: Date, course: Course) -> Reading {
     // Trek de onnauwkeurigheid eraf: een grove eerste meting op de baan mag niet "vanaf tee" tonen.
     let gap = course.holes.map { distance(fix.position, toLine: $0.line) }.min() ?? 0
     let isAway = gap - fix.accuracy > 1000
-    // Een oude plek ver van de baan zegt niets over de afstand tot de green.
-    guard now.timeIntervalSince(fix.time) <= 10 else { return .searching(last: isAway ? nil : fix.position) }
+    // Een iPhone die stilligt meet soms een tijd niet: dan geldt de laatste plek nog even. Ver van de baan maakt
+    // de precieze plek niet uit, maar een oude plek zegt daar ook niets over de afstand tot de green.
+    guard now.timeIntervalSince(fix.time) <= (isAway ? 600 : 30) else { return .searching(last: isAway ? nil : fix.position) }
     if isAway { return .away }
 
     let meters = Int(fix.accuracy.rounded(.up))

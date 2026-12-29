@@ -61,8 +61,7 @@ struct HandicapFields: View {
             SectionTitle("Handicaptabel")
         } footer: {
             Text("De app rekent hiermee je baanhandicap uit met de tabel van de club, en verdeelt je extra slagen over de holes. Je vult alleen je slagen in; de Stablefordpunten staan op de scorekaart.\n\nDe punten tellen met je volle baanhandicap. Bij een wedstrijd kan de club een percentage gebruiken. Een plushandicap (beter dan 0) kan niet.")
-                .font(.subheadline)
-                .foregroundStyle(Color.sage)
+                .smallPrint()
         }
         .creamRows()
     }

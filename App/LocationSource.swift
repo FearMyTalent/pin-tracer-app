@@ -10,6 +10,8 @@ final class LocationSource: NSObject, CLLocationManagerDelegate {
     @ObservationIgnored private var manager = CLLocationManager()
     /// Metingen van voor een herstart tellen niet: iOS geeft eerst de oude plek nog een keer.
     @ObservationIgnored private var since = Date.distantPast
+    /// Na een herstart staat de oude plek er nog, tot de eerste nieuwe meting.
+    var isRestarting: Bool { fix.map { $0.time < since } ?? false }
 
     override init() {
         super.init()
@@ -21,6 +23,7 @@ final class LocationSource: NSObject, CLLocationManagerDelegate {
         manager.desiredAccuracy = kCLLocationAccuracyBest
         // Anders mag iOS stoppen als je stilstaat, en juist bij je bal wil je meten.
         manager.pausesLocationUpdatesAutomatically = false
+        manager.activityType = .otherNavigation
     }
 
     func start() {
@@ -28,11 +31,10 @@ final class LocationSource: NSObject, CLLocationManagerDelegate {
         manager.startUpdatingLocation()
     }
 
-    /// Gooit de laatste plek weg en vraagt iOS opnieuw om een plek. De GPS-chip zelf kan een app niet resetten.
+    /// Vraagt iOS opnieuw om een plek. De oude blijft staan tot er een nieuwe is. De GPS-chip zelf kan een app niet resetten.
     func restart() {
         manager.delegate = nil
         manager.stopUpdatingLocation()
-        fix = nil
         since = Date()
         manager = CLLocationManager()
         prepare()

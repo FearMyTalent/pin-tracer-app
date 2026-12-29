@@ -36,7 +36,8 @@ struct Scorecard: View {
         .toolbar {
             if name == nil, !round.playedHoles.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
-                    ShareLink("Delen", item: SharedCard(round: round, course: course), preview: SharePreview("Scorekaart \(course.name)"))
+                    let card = SharedCard(round: round, course: course)
+                    ShareLink("Delen", item: card, preview: SharePreview("Scorekaart \(course.name)", image: card))
                         .labelStyle(.iconOnly)
                 }
             }
@@ -52,17 +53,10 @@ struct Scorecard: View {
         return List {
             Section {
                 ForEach(holes, id: \.number) { hole in
-                    let strokes = seats.map { $0.strokes[hole.number] }
-                    select(hole, row(
-                        ["\(hole.number)", "\(hole.par)"] + strokes.map { $0.map { "\($0)" } ?? "–" },
-                        toPar: [nil, nil] + strokes.map { $0.map { $0 - hole.par } }))
+                    select(hole, scoreRow(hole, seats))
                 }
                 ForEach(round.totals(on: course), id: \.title) { total in
-                    row(["", ""] + total.values)
-                        .overlay(alignment: .leading) { Text(total.title).padding(.leading, 14) }
-                        .bold()
-                        .listRowBackground(Color.gold)
-                        .accessibilityElement(children: .combine)
+                    scoreRow(total).listRowBackground(Color.gold)
                 }
             } header: {
                 HStack(spacing: 0) {
@@ -78,11 +72,11 @@ struct Scorecard: View {
                         .accessibilityLabel("Kaart van \(seat == 0 ? "jou" : name)")
                     }
                 }
-                .font(.subheadline)
+                .font(.subheadline.weight(.medium))
                 .foregroundStyle(Color.photoGold)
                 .dynamicTypeSize(...DynamicTypeSize.xLarge)
             } footer: {
-                Text("Tik op een naam voor de punten per hole.").foregroundStyle(Color.sage)
+                Text("Tik op een naam voor de punten per hole.").smallPrint()
             }
             .creamRows()
             .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
@@ -99,21 +93,18 @@ struct Scorecard: View {
         return List {
             Section {
                 ForEach(holes, id: \.number) { hole in
-                    let strokes = round.strokes[hole.number]
-                    let score = strokes.map { Score(strokes: $0, par: hole.par) }
-                    let cells = ["\(hole.number)", "\(hole.par)", strokes.map { "\($0)" } ?? "–", score?.toParText ?? ""]
-                    select(hole, row(hasPoints ? cells + stableford(hole) : cells, toPar: [nil, nil, score?.toPar]))
+                    select(hole, scoreRow(hole, [round], [toParText(hole, round)] + (hasPoints ? stableford(hole) : [])))
                 }
             } header: {
                 VStack(spacing: 16) {
                     HStack {
-                        total("Slagen", round.strokes.isEmpty ? "–" : "\(score.strokes)")
-                        total("T.o.v. par", round.strokes.isEmpty ? "–" : score.toParText)
-                        if hasPoints { total("Punten", points.map { "\($0)" } ?? "–", .photoGold) }
-                        total("Holes", "\(round.strokes.count)")
+                        scoreTotal("Slagen", round.strokes.isEmpty ? "–" : "\(score.strokes)")
+                        scoreTotal("T.o.v. par", round.strokes.isEmpty ? "–" : score.toParText)
+                        if hasPoints { scoreTotal("Punten", points.map { "\($0)" } ?? "–", .photoGold) }
+                        scoreTotal("Holes", "\(round.strokes.count)")
                     }
-                    if let handicapLine { Text(handicapLine).font(.subheadline).multilineTextAlignment(.center) }
-                    row(["Hole", "Par", "Slagen", "+/-"] + (hasPoints ? ["Extra", "Punten"] : [])).font(.subheadline).foregroundStyle(Color.photoGold)
+                    if let handicapLine { Text(handicapLine).font(.subheadline.weight(.medium)).multilineTextAlignment(.center) }
+                    scoreRow(["Hole", "Par", "Slagen", "+/-"] + (hasPoints ? ["Extra", "Punten"] : [])).font(.subheadline.weight(.medium)).foregroundStyle(Color.photoGold)
                 }
                 .foregroundStyle(Color.cream)
                 .padding(.bottom, 4)
@@ -126,38 +117,58 @@ struct Scorecard: View {
     private func stableford(_ hole: Hole) -> [String] {
         [round.extraStrokes(on: hole, of: course), round.points(on: hole, of: course)].map { $0.map { "\($0)" } ?? "–" }
     }
+}
 
-    private func total(_ title: String, _ value: String, _ color: Color = .cream) -> some View {
-        VStack {
-            Text(value).font(.largeTitle.bold()).monospacedDigit().foregroundStyle(color)
-            Text(title).font(.subheadline)
-        }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
+@MainActor func scoreTotal(_ title: String, _ value: String, _ color: Color = .cream) -> some View {
+    VStack {
+        Text(value).font(.largeTitle.bold()).monospacedDigit().foregroundStyle(color)
+        Text(title).font(.subheadline.weight(.medium))
     }
+    .frame(maxWidth: .infinity)
+    .accessibilityElement(children: .combine)
+}
 
-    /// Zoals op een papieren kaart: een rondje onder par, een vierkant erboven.
-    private func row(_ cells: [String], toPar: [Int?] = []) -> some View {
-        HStack(spacing: 0) {
-            ForEach(Array(cells.enumerated()), id: \.offset) { index, cell in
-                Text(cell)
-                    .fixedSize()
-                    .frame(width: 34, height: 34)
-                    .background {
-                        if index < toPar.count, let toPar = toPar[index], toPar != 0 {
-                            if toPar < 0 {
-                                Circle().fill(Color.gold)
-                            } else {
-                                RoundedRectangle(cornerRadius: 6).stroke(Color.forest.opacity(0.45), lineWidth: 2)
-                            }
+/// Zoals op een papieren kaart: een rondje onder par, een vierkant erboven.
+@MainActor func scoreRow(_ cells: [String], toPar: [Int?] = []) -> some View {
+    HStack(spacing: 0) {
+        ForEach(Array(cells.enumerated()), id: \.offset) { index, cell in
+            Text(cell)
+                .fixedSize()
+                .frame(width: 34, height: 34)
+                .background {
+                    if index < toPar.count, let toPar = toPar[index], toPar != 0 {
+                        if toPar < 0 {
+                            Circle().fill(Color.gold)
+                        } else {
+                            RoundedRectangle(cornerRadius: 6).stroke(Color.forest.opacity(0.45), lineWidth: 2)
                         }
                     }
-                    .frame(maxWidth: .infinity, minHeight: 44)
-            }
+                }
+                .frame(maxWidth: .infinity, minHeight: 44)
         }
-        .monospacedDigit()
-        // Groter past niet: zes kolommen naast elkaar.
-        .dynamicTypeSize(...DynamicTypeSize.xLarge)
-        .contentShape(.rect)
     }
+    .monospacedDigit()
+    // Groter past niet: zes kolommen naast elkaar.
+    .dynamicTypeSize(...DynamicTypeSize.xLarge)
+    .contentShape(.rect)
+}
+
+/// Regel van een hole: de slagen van elke speler, en wat er nog achter komt.
+@MainActor func scoreRow(_ hole: Hole, _ seats: [Round], _ more: [String] = []) -> some View {
+    let strokes = seats.map { $0.strokes[hole.number] }
+    return scoreRow(
+        ["\(hole.number)", "\(hole.par)"] + strokes.map { $0.map { "\($0)" } ?? "–" } + more,
+        toPar: [nil, nil] + strokes.map { $0.map { $0 - hole.par } })
+}
+
+/// Gouden regel onder de holes, met een waarde per speler.
+@MainActor func scoreRow(_ total: (title: String, values: [String])) -> some View {
+    scoreRow(["", ""] + total.values)
+        .overlay(alignment: .leading) { Text(total.title).padding(.leading, 14) }
+        .bold()
+        .accessibilityElement(children: .combine)
+}
+
+func toParText(_ hole: Hole, _ round: Round) -> String {
+    round.strokes[hole.number].map { Score(strokes: $0, par: hole.par).toParText } ?? ""
 }

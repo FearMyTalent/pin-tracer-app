@@ -251,7 +251,8 @@ struct HoleMap: UIViewRepresentable {
             let origin = shown.isStale ? nil : shown.position
             // Pas na 3 m opnieuw tekenen, anders knipperen de lijnen bij elke GPS-meting.
             if let marked, marked.hole == shown.hole.number, marked.club == shown.club, marked.lines == shown.showsLines {
-                if marked.origin == origin { return }
+                // Zonder actuele plek blijven de laatste lijnen staan, net als de afstanden.
+                if shown.isStale || marked.origin == origin { return }
                 if let old = marked.origin, let origin, distance(old, origin) < 3 { return }
             }
             marked = (shown.hole.number, origin, shown.club, shown.showsLines)
@@ -350,6 +351,7 @@ struct HoleMap: UIViewRepresentable {
             view.image = UIGraphicsImageRenderer(size: symbol.size).image { _ in
                 symbol.withTintColor(isFlag ? UIColor(.photoGold) : .white, renderingMode: .alwaysOriginal).draw(at: .zero)
             }
+            view.layer.shadowColor = UIColor(.forest).cgColor
             view.layer.shadowOpacity = 1
             view.layer.shadowRadius = 2
             view.layer.shadowOffset = .zero
