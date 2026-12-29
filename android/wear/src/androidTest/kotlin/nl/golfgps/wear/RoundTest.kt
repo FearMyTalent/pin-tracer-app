@@ -2,12 +2,13 @@ package nl.golfgps.wear
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.location.Criteria
 import android.location.Location
 import android.location.LocationManager
 import android.location.LocationManager.GPS_PROVIDER
-import android.location.provider.ProviderProperties
 import android.net.ConnectivityManager
 import android.net.Uri
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -23,6 +24,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.android.gms.tasks.Tasks
@@ -44,6 +46,7 @@ import nl.golfgps.core.points
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.BeforeClass
 import org.junit.Rule
 import org.junit.Test
@@ -157,6 +160,39 @@ class RoundTest {
         measureAt(place, "Vlag ${Math.round(distance(place, flag))} meter")
     }
 
+    @Test fun terugvegen() {
+        rule.onNodeWithText("De Haverleij").performClick()
+        rule.onNodeWithText("Nieuwe ronde").assertIsDisplayed()
+        rule.onRoot().performTouchInput { swipeRight(startX = width * 0.1f, durationMillis = 200) }
+        rule.waitUntil("Gaat niet terug naar de banen", 5_000) { rule.onAllNodes(hasText("Nieuwe ronde")).fetchSemanticsNodes().isEmpty() }
+        rule.onNodeWithText("Kies een baan").assertIsDisplayed()
+        assertNull(model.round)
+    }
+
+    /** Het horloge zelf dimt het scherm. De gps moet dan uit, en bij arm omhoog weer aan. */
+    @Test fun echtDimmen() {
+        shell("svc power stayon false")
+        shell("settings put secure doze_always_on 1")
+        shell("settings put global ambient_enabled 1")
+        useFakeGps()
+        rule.onNodeWithText("De Haverleij").performClick()
+        rule.onNodeWithText("start op hole 1").performClick()
+        val hole = model.hole!!
+        val place = hole.before(120.0)
+        val middle = "Midden green ${greenDistances(place, hole.green).middle} meter"
+        measureAt(place, middle)
+        assertTrue(measuresGps())
+        shell("input keyevent KEYCODE_SLEEP")
+        rule.waitUntil("De gps blijft aan", 20_000) { Thread.sleep(200); !measuresGps() }
+        println("Gedimd in beeld: ${rule.activity.isAmbient}, ${rule.activity.lifecycle.currentState}")
+        shell("input keyevent KEYCODE_WAKEUP")
+        rule.waitUntil("De gps gaat niet weer aan", 20_000) { Thread.sleep(200); measuresGps() }
+        shell("svc power stayon true")
+    }
+
+    private fun measuresGps(): Boolean = shell("dumpsys location").decodeToString().lines()
+        .any { "Request[" in it && instrumentation.targetContext.packageName in it }
+
     /** Via Google Play-diensten zelf, met een bericht zoals de telefoon het stuurt. Een echte telefoon zit er niet aan vast. */
     @Test fun berichtVanDeTelefoon() {
         useFakeGps()
@@ -193,7 +229,8 @@ class RoundTest {
     }
 
     private fun useFakeGps() {
-        manager.addTestProvider(GPS_PROVIDER, ProviderProperties.Builder().setAccuracy(ProviderProperties.ACCURACY_FINE).build())
+        @Suppress("DEPRECATION") // De nieuwe manier bestaat pas vanaf Android 12.
+        manager.addTestProvider(GPS_PROVIDER, false, false, false, false, true, true, true, Criteria.POWER_LOW, Criteria.ACCURACY_FINE)
         manager.setTestProviderEnabled(GPS_PROVIDER, true)
     }
 
@@ -252,7 +289,8 @@ class RoundTest {
             shell("svc power stayon true")
             shell("settings put system screen_off_timeout 1800000")
             shell("appops set ${app.packageName} android:mock_location allow")
-            for (name in listOf("ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "POST_NOTIFICATIONS")) {
+            val notifications = listOf("POST_NOTIFICATIONS").filter { Build.VERSION.SDK_INT >= 33 }
+            for (name in listOf("ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION") + notifications) {
                 instrumentation.uiAutomation.grantRuntimePermission(app.packageName, "android.permission.$name")
             }
             // Verzonnen tas en handicap, dezelfde als bij de schermafbeeldingen van de iPhone-app.
