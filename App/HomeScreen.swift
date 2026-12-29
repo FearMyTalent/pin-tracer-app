@@ -52,6 +52,14 @@ struct HomeScreen: View {
                         }
                         .padding(.vertical, 6)
                     }
+                    NavigationLink { HandicapScreen() } label: {
+                        HStack {
+                            Label("Mijn handicap", systemImage: "person.fill")
+                            Spacer()
+                            Text(model.player.handicap.map(handicapText) ?? "Vul in").foregroundStyle(Color.caption)
+                        }
+                        .padding(.vertical, 6)
+                    }
                 }
                 .creamRows()
                 let played = (model.pinnedCourses + model.otherCourses).filter { course in model.history.contains { model.course(of: $0).id == course.id } }
@@ -146,12 +154,12 @@ private struct HistoryRow: View {
     let round: Round
 
     var body: some View {
-        let score = round.score(on: model.course(of: round))
+        let course = model.course(of: round), score = round.score(on: course)
         HStack {
             Circle().fill(round.tee.color).stroke(Color.forest.opacity(0.3), lineWidth: 1).frame(width: 12, height: 12)
             VStack(alignment: .leading) {
                 Text(round.startedOn, format: .dateTime.day().month(.wide).year()).font(.headline)
-                Text("\(round.strokes.count) holes, tee \(round.tee.label.lowercased())")
+                Text("\(round.strokes.count) holes, tee \(round.tee.label.lowercased())\(round.points(on: course).map { ", \(pointsText($0))" } ?? "")")
                     .font(.subheadline)
                     .foregroundStyle(Color.caption)
             }

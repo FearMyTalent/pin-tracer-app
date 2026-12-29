@@ -5,7 +5,7 @@ import math
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CHECKED_ON = "2026-12-28"
+CHECKED_ON = "2026-12-29"
 COURSES = {
     "best-golf": "Best Golf",
     "the-duke": "The Duke",
@@ -90,6 +90,8 @@ def build(course):
 
     lines = [(int(t["ref"]), l) for t, l in shapes("golf", "hole")]
     greens = [ring for _, ring in shapes("golf", "green")]
+    # Een enkele hole is in OpenStreetMap van green naar tee getekend.
+    lines = [(ref, min(l, l[::-1], key=lambda l: min(math.dist(xy(center(g)), xy(l[-1])) for g in greens))) for ref, l in lines]
     tees = [(t.get("tee", "").split(";"), center(ring)) for t, ring in shapes("golf", "tee")]
     hazards = [("bunker", r) for _, r in shapes("golf", "bunker")] + [("water", r) for _, r in shapes("natural", "water")]
     hazards += [("water", r) for t, r in shapes("golf", "water_hazard") + shapes("golf", "lateral_water_hazard")
@@ -128,7 +130,10 @@ def build(course):
             if gap(ring, line) <= 40:
                 add(kind, n, "Polygon", [ring + ring[:1]])
     print(f"{COURSES[course]}: {guessed} tees geschat")
-    return {"type": "FeatureCollection", "id": course, "name": COURSES[course], "checkedOn": CHECKED_ON, "features": out}
+    ratings = [{"gender": r["gender"], "part": r["part"], "tee": r["tee"], "cr": float(r["cr"]), "sr": int(r["sr"])}
+               for r in csv.DictReader((ROOT / "data/ratings.csv").open()) if r["course"] == course]
+    return {"type": "FeatureCollection", "id": course, "name": COURSES[course], "checkedOn": CHECKED_ON,
+            "ratings": ratings, "features": out}
 
 
 if __name__ == "__main__":

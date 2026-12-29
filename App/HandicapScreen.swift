@@ -1,0 +1,78 @@
+import GolfCore
+import SwiftUI
+
+/// Een keer invullen: de app rekent er per baan en tee de baanhandicap mee uit.
+struct HandicapScreen: View {
+    @Environment(AppModel.self) private var model
+    @FocusState private var editing: Bool
+    @State private var text = ""
+
+    var body: some View {
+        List {
+            Section {
+                HStack {
+                    Text("Handicap").font(.title3.bold())
+                    Spacer()
+                    TextField("–", text: $text)
+                        .keyboardType(.decimalPad)
+                        .multilineTextAlignment(.trailing)
+                        .font(.title2.bold())
+                        .monospacedDigit()
+                        .focused($editing)
+                        .frame(width: 120, height: 52)
+                        .accessibilityLabel("Handicap")
+                }
+                if !text.isEmpty, handicap == nil {
+                    Text("Vul een getal in van 0 tot en met 54, bijvoorbeeld 18,4.").foregroundStyle(.red)
+                }
+            } header: {
+                SectionTitle("Mijn handicap")
+            }
+            .creamRows()
+            Section {
+                genderRow("Heren", .men)
+                genderRow("Dames", .women)
+            } header: {
+                SectionTitle("Handicaptabel")
+            } footer: {
+                Text("De app rekent hiermee je baanhandicap uit met de tabel van de club, en verdeelt je extra slagen over de holes. Je vult alleen je slagen in; de Stablefordpunten staan op de scorekaart.\n\nDe punten tellen met je volle baanhandicap. Bij een wedstrijd kan de club een percentage gebruiken. Een plushandicap (beter dan 0) kan niet.")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.sage)
+            }
+            .creamRows()
+        }
+        .forestList()
+        .navigationTitle("Mijn handicap")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            // Het cijfertoetsenbord heeft zelf geen klaar-knop.
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Klaar") { editing = false }
+            }
+        }
+        .onAppear { text = model.player.handicap.map(handicapText) ?? "" }
+        // Bij elke toets bewaren, zodat er niets kwijtraakt als je het scherm sluit.
+        .onChange(of: text) { if handicap != model.player.handicap { model.player.handicap = handicap } }
+    }
+
+    private var handicap: Double? {
+        Double(text.replacing(",", with: ".")).flatMap { (0...54).contains($0) ? $0 : nil }
+    }
+
+    private func genderRow(_ title: String, _ gender: Gender) -> some View {
+        let isChosen = model.player.gender == gender
+        return Button { model.player.gender = gender } label: {
+            HStack {
+                Text(title)
+                Spacer()
+                if isChosen { Image(systemName: "checkmark").bold().foregroundStyle(Color.pine) }
+            }
+            .frame(minHeight: 44)
+            .contentShape(.rect)
+        }
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
+    }
+}
+
+func handicapText(_ handicap: Double) -> String { handicap.formatted(.number.precision(.fractionLength(1)).locale(Locale(identifier: "nl_NL"))) }

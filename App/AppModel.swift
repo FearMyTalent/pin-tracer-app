@@ -20,6 +20,13 @@ final class AppModel {
     var clubMeters: [String: Int] { didSet { save(clubMeters, "clubs") } }
     /// Clubs in de tas. Alleen die doen mee op de kaart en in het advies.
     var bag: Bag { didSet { save(bag, "bag") } }
+    /// Een lopende ronde telt meteen met de nieuwe handicap. Eerdere rondes houden hun punten.
+    var player: Player {
+        didSet {
+            save(player, "player")
+            round?.player = player
+        }
+    }
     /// Banen die bovenaan het beginscherm staan.
     private(set) var pinned: [String] { didSet { save(pinned, "pinned") } }
     /// Korte naam van de club waarvan het bereik op de kaart staat.
@@ -44,6 +51,7 @@ final class AppModel {
         isPlaying = round != nil
         history = Self.load("history") ?? []
         pinned = Self.load("pinned") ?? []
+        player = Self.load("player") ?? Player()
         let clubMeters: [String: Int] = Self.load("clubs") ?? [:]
         self.clubMeters = clubMeters
         // Wie al afstanden had ingevuld, begint met die clubs en de putter in de tas.
@@ -55,7 +63,7 @@ final class AppModel {
 
     func start(_ loop: Loop, isFull: Bool = false, on course: Course) {
         finish()
-        show { $0 = Round(course: course.id, loop: loop, isFull: isFull, tee: tee(on: course), on: now) }
+        show { $0 = Round(course: course.id, loop: loop, isFull: isFull, tee: tee(on: course), player: player, on: now) }
         isPlaying = true
     }
 
@@ -146,7 +154,8 @@ final class AppModel {
         let last = UserDefaults.standard.integer(forKey: "demoHole")
         guard last > 0 else { return }
         let played = courses.first { $0.id == UserDefaults.standard.string(forKey: "demoCourse") } ?? courses[0]
-        var demo = Round(course: played.id, loop: last > 9 ? .b : .a, tee: tee(on: played), on: now)
+        player.handicap = 18.4
+        var demo = Round(course: played.id, loop: last > 9 ? .b : .a, tee: tee(on: played), player: player, on: now)
         for number in demo.loop.holes where number <= last {
             demo.select(hole: number)
             for _ in 0..<(played.holes[number - 1].par + number % 3 - (number == last ? 2 : 0)) { demo.addStroke() }
@@ -191,12 +200,16 @@ extension Tee {
 extension Course {
     func label(_ loop: Loop) -> String {
         if id == "best-golf" { return loop == .a ? "Lus A" : "Lus B" }
+        if ["haverleij", "loonsche-duynen"].contains(id) { return loop == .a ? "Gele lus" : "Rode lus" }
         if isPlayedTwice { return loop == .a ? "Eerste keer rond" : "Tweede keer rond" }
         return loop == .a ? "Eerste 9" : "Tweede 9"
     }
 
     func label(_ round: Round) -> String { round.isFull ? "18 holes" : label(round.loop) }
 }
+
+/// "1 punt" of "17 punten".
+func pointsText(_ points: Int) -> String { points == 1 ? "1 punt" : "\(points) punten" }
 
 extension Score {
     /// "+4", "-1" of "par".

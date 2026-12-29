@@ -18,11 +18,15 @@ struct StartScreen: View {
                 TeePicker(tees: course.tees, tee: Binding { model.tee(on: course) } set: { model.tee = $0 })
             } header: {
                 SectionTitle("Van welke tee speel je?")
+            } footer: {
+                if model.player.handicap != nil, courseHandicap(nil) == nil {
+                    Text("Voor deze tee heeft de app geen handicaptabel van de club. Je krijgt dan geen Stablefordpunten.").foregroundStyle(Color.sage)
+                }
             }
-                .creamRows()
+            .creamRows()
             // Elk een eigen kaart, zodat je niet per ongeluk de verkeerde kiest.
             Section {
-                startButton(course.isPlayedTwice ? "Eén keer rond" : course.label(Loop.a), "Hole 1 t/m 9", Loop.a.holes) {
+                startButton(course.isPlayedTwice ? "Eén keer rond" : course.label(Loop.a), "Hole 1 t/m 9", .a) {
                     model.start(.a, on: course)
                 }
             } header: {
@@ -30,13 +34,13 @@ struct StartScreen: View {
             }
             .creamRows()
             if !course.isPlayedTwice {
-                Section { startButton(course.label(Loop.b), "Hole 10 t/m 18", Loop.b.holes) { model.start(.b, on: course) } }
+                Section { startButton(course.label(Loop.b), "Hole 10 t/m 18", .b) { model.start(.b, on: course) } }
                     .creamRows()
             }
             Section {
                 startButton(
                     course.isPlayedTwice ? "Twee keer rond" : "Start op hole 1",
-                    course.isPlayedTwice ? "Twee keer hole 1 t/m 9" : "Hole 1 t/m 18", 1...18
+                    course.isPlayedTwice ? "Twee keer hole 1 t/m 9" : "Hole 1 t/m 18", nil
                 ) { model.start(.a, isFull: true, on: course) }
             } header: {
                 SectionTitle("18 holes")
@@ -44,7 +48,7 @@ struct StartScreen: View {
             .creamRows()
             if !course.isPlayedTwice {
                 Section {
-                    startButton("Start op hole 10", "Eerst hole 10 t/m 18, dan 1 t/m 9", 1...18) {
+                    startButton("Start op hole 10", "Eerst hole 10 t/m 18, dan 1 t/m 9", nil) {
                         model.start(.b, isFull: true, on: course)
                     }
                 }
@@ -61,8 +65,11 @@ struct StartScreen: View {
         .navigationTitle("Nieuwe ronde")
     }
 
-    private func startButton(_ title: String, _ detail: String, _ range: ClosedRange<Int>, action: @escaping () -> Void) -> some View {
-        let holes = course.holes.filter { range.contains($0.number) }
+    private func courseHandicap(_ loop: Loop?) -> Int? { course.courseHandicap(model.player, tee: model.tee(on: course), loop: loop) }
+
+    /// `loop` is `nil` bij 18 holes.
+    private func startButton(_ title: String, _ detail: String, _ loop: Loop?, action: @escaping () -> Void) -> some View {
+        let holes = course.holes.filter { loop?.holes.contains($0.number) ?? true }
         let lengths = holes.compactMap { $0.lengths[model.tee(on: course)] }
         let length = lengths.count == holes.count ? "\(lengths.reduce(0, +)) m, " : ""
         return Button(action: action) {
@@ -71,6 +78,7 @@ struct StartScreen: View {
                     Text(title).font(.title2.bold())
                     Text(detail)
                     Text("\(length)par \(holes.map(\.par).reduce(0, +))").foregroundStyle(Color.caption)
+                    if let handicap = courseHandicap(loop) { Text("Baanhandicap \(handicap)").foregroundStyle(Color.caption) }
                 }
                 Spacer()
                 Image(systemName: "play.fill")

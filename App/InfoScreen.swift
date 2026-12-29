@@ -39,6 +39,7 @@ struct InfoScreen: View {
                 Section {
                     Text("De afstand geldt vanaf je telefoon, niet vanaf de bal. Loop na je slag naar je bal: de app meet elke seconde opnieuw.")
                     Text("De app ziet niet dat je slaat. Tik zelf op + bij elke slag.")
+                    Text("Komt de club van het advies in het water of een bunker, dan noemt de app een andere. Hij gaat uit van een rechte slag met de afstand uit Mijn tas.")
                     Text("Klopt de afstand niet of hangt hij vast? Tik op de knop GPS en wacht een paar seconden.")
                     Text("Helpt dat niet? Dubbeltik op de kaart waar je staat. De afstand geldt dan vanaf dat punt, tot je op Losmaken tikt of naar een andere hole gaat.")
                 } header: {

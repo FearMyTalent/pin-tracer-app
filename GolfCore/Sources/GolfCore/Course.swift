@@ -36,6 +36,7 @@ public struct Course: Sendable {
     public let holes: [Hole]
     /// Alle bunkers en al het water. Bij twee holes horend: toch maar een keer.
     public let hazards: [Hazard]
+    let ratings: [Rating]
     /// Teekleuren van deze baan.
     public var tees: [Tee] { Tee.allCases.filter { holes[0].tees[$0] != nil } }
     /// Hole 10 t/m 18 is een tweede keer hole 1 t/m 9.
@@ -46,6 +47,7 @@ public struct Course: Sendable {
         id = file.id
         name = file.name
         checkedOn = file.checkedOn
+        ratings = file.ratings
         holes = try (1...18).map { number in
             let shapes = file.features.filter { $0.properties.hole == number }
             func first(_ kind: String) throws -> Feature {
@@ -78,6 +80,7 @@ public struct Course: Sendable {
 
 private struct File: Decodable {
     let id, name, checkedOn: String
+    let ratings: [Rating]
     let features: [Feature]
 }
 

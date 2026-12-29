@@ -56,6 +56,31 @@ private func square(_ x: Double, _ y: Double, half: Double) -> [Coordinate] {
         #expect(hazardsAhead(from: at(0, 98), hole: hole).first?.near == 0)
     }
 
+    @Test func adviceAvoidsWaterAndBunkers() {
+        func hole(_ hazards: Hazard...) -> Hole {
+            Hole(number: 1, par: 3, strokeIndex: 1, lengths: [:], line: [], green: square(0, 150, half: 10), tees: [:], hazards: hazards)
+        }
+        func result(_ hole: Hole, _ clubs: Club..., from y: Double = 0) -> [String?]? {
+            advice(from: at(0, y), hole: hole, clubs: clubs).map { [$0.club.name, $0.avoided?.name, $0.hazard?.rawValue] }
+        }
+        let driver = Club(name: "D", meters: 200), hybrid = Club(name: "5h", meters: 168)
+        let seven = Club(name: "7i", meters: 135), eight = Club(name: "8i", meters: 110)
+        let water = Hazard(kind: .water, outline: square(0, 128, half: 5)), bunker = Hazard(kind: .bunker, outline: square(0, 128, half: 5))
+
+        #expect(result(hole(), driver, hybrid, seven, eight) == ["7i", nil, nil])
+        #expect(result(hole(water), driver, hybrid, seven, eight) == ["5h", "7i", "water"])
+        #expect(result(hole(bunker), driver, seven, eight) == ["8i", "7i", "bunker"])
+        #expect(result(hole(bunker, water), seven, eight) == ["8i", "7i", "water"])
+        // Alleen de driver blijft droog, maar die gaat ver over de green heen: dan alleen waarschuwen.
+        #expect(result(hole(water), driver, seven) == ["7i", "7i", "water"])
+        // Landt op de green, vlak achter de bunker.
+        #expect(result(hole(bunker), Club(name: "6i", meters: 142)) == ["6i", nil, nil])
+        // Te dichtbij voor een volle slag.
+        #expect(result(hole(Hazard(kind: .bunker, outline: square(0, 170, half: 5))), eight, from: 60) == ["8i", nil, nil])
+        #expect(result(hole(water), seven, from: 150) == nil)
+        #expect(result(hole(water)) == nil)
+    }
+
     @Test func playsTowardsTheBendFirst() {
         let hole = Hole(
             number: 1, par: 4, strokeIndex: 1, lengths: [:], line: [at(0, 5), at(0, 200), at(150, 200)],

@@ -38,6 +38,18 @@ final class RoundUITests: XCTestCase {
         try shot("tas")
         app.navigationBars.buttons.firstMatch.tap()
 
+        // Handicap: met een komma, en een getal dat niet kan.
+        tap(button("Mijn handicap"))
+        let handicap = app.textFields["Handicap"]
+        tap(handicap)
+        handicap.typeText("184")
+        expect(app.staticTexts["Vul een getal in van 0 tot en met 54, bijvoorbeeld 18,4."])
+        handicap.typeText(XCUIKeyboardKey.delete.rawValue + ",4")
+        XCTAssertTrue(app.staticTexts["Vul een getal in van 0 tot en met 54, bijvoorbeeld 18,4."].waitForNonExistence(timeout: 5))
+        try shot("handicap")
+        app.navigationBars.buttons.firstMatch.tap()
+        expect(button("18,4"))
+
         // Een baan pinnen, en weer losmaken.
         tap(app.buttons["Pinnen: The Duke"])
         expect(app.staticTexts["Gepinde banen"])
@@ -86,12 +98,14 @@ final class RoundUITests: XCTestCase {
         tap(button("Best Golf, 18"))
         tap(app.buttons["Blauw"])
         try shot("keuze")
+        expect(button("Baanhandicap"))
         tap(button("Hole 1 t/m 18"))
 
         // Slagen tellen en van hole wisselen.
         for _ in 1...3 { tap(app.buttons["Slag erbij"]) }
         tap(app.buttons["Slag eraf"])
         expect(app.staticTexts["Slagen: 2"])
+        expect(app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "[0-9] extra, [0-9] punten")).firstMatch)
 
         // Ver uitzoomen, naar het beginscherm en terug: de ronde loopt door en de hole staat weer in beeld.
         let aim = app.descendants(matching: .any)["Speelrichting"].firstMatch
@@ -169,6 +183,7 @@ final class RoundUITests: XCTestCase {
         // Scorekaart: hole openen, sluiten, ronde afsluiten.
         tap(button("Totaal 3"))
         try shot("scorekaart")
+        expect(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Baanhandicap ")).firstMatch)
         tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "1, 5, 2")).firstMatch)
         expect(app.staticTexts["Slagen: 2"])
         tap(button("Totaal 3"))

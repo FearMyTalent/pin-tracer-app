@@ -2,7 +2,7 @@ import Foundation
 import Testing
 import GolfCore
 
-private let courseFolder = URL(filePath: #filePath)
+let courseFolder = URL(filePath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     .appending(path: "App/Resources/courses")
 let bestGolfFile = courseFolder.appending(path: "best-golf.geojson")
@@ -41,7 +41,7 @@ private func areaAndCenter(_ ring: [Coordinate]) -> (area: Double, x: Double, y:
     /// Totaal vanaf geel, par en aantal teekleuren volgens de scorekaart.
     @Test(arguments: [
         ("best-golf", 5817, 72, 5), ("the-duke", 5466, 72, 5), ("haverleij", 5672, 72, 5),
-        ("loonsche-duynen", 5980, 72, 5), ("bonte-bij", 2170, 54, 2),
+        ("loonsche-duynen", 5931, 72, 5), ("bonte-bij", 2170, 54, 2),
     ])
     func everyCourse(id: String, yellow: Int, par: Int, tees: Int) throws {
         let course = try Course(geoJSON: Data(contentsOf: courseFolder.appending(path: "\(id).geojson")))
@@ -52,6 +52,8 @@ private func areaAndCenter(_ ring: [Coordinate]) -> (area: Double, x: Double, y:
         #expect(course.tees.count == tees)
         #expect(course.isPlayedTwice == (id == "bonte-bij"))
         #expect(Set(course.hazards.map(\.outline)).count == course.hazards.count)
+        // Een hole die in de kaartgegevens andersom is getekend, krijgt de green van een andere hole.
+        #expect(Set(course.holes.map(\.green)).count == (course.isPlayedTwice ? 9 : 18))
         for hole in course.holes {
             #expect(hole.tees.count == tees, "hole \(hole.number)")
             #expect(hole.green.first != hole.green.last, "hole \(hole.number)")

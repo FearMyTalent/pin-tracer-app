@@ -213,6 +213,11 @@ struct HoleMap: UIViewRepresentable {
                     arrow.close()
                 }
                 arrow.usesEvenOddFillRule = true
+                // Een dun donker randje eromheen, voor op droog gras.
+                arrow.lineWidth = 2
+                arrow.lineJoinStyle = .round
+                UIColor(.forest).setStroke()
+                arrow.stroke()
                 UIColor(.photoGold).setFill()
                 arrow.fill()
             })

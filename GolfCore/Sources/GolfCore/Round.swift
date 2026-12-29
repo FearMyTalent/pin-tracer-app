@@ -3,6 +3,8 @@ import Foundation
 public enum Loop: String, Codable, Sendable {
     case a, b
     public var holes: ClosedRange<Int> { self == .a ? 1...9 : 10...18 }
+    /// De lus waar deze hole in ligt.
+    public init(hole: Int) { self = hole <= 9 ? .a : .b }
     public var other: Loop { self == .a ? .b : .a }
 }
 
@@ -21,22 +23,25 @@ public struct Round: Codable, Equatable, Sendable {
     /// Slagen per hole. Een hole zonder slagen heeft geen sleutel.
     public private(set) var strokes: [Int: Int] = [:]
     // Optioneel, want rondes die eerder bewaard zijn hebben deze velden niet.
+    /// De speler zoals die was tijdens deze ronde, voor de Stablefordpunten.
+    public var player: Player?
     private var full: Bool?
     private var courseID: String?
     /// Bij 18 holes: de helft waar je begint.
     private var firstLoop: Loop?
 
     /// `isFull`: 18 holes, te beginnen met deze helft.
-    public init(course: String, loop: Loop, isFull: Bool = false, tee: Tee, on date: Date) {
+    public init(course: String, loop: Loop, isFull: Bool = false, tee: Tee, player: Player? = nil, on date: Date) {
         courseID = course
         full = isFull
         firstLoop = loop
         hole = loop.holes.lowerBound
         self.tee = tee
+        self.player = player
         startedOn = date
     }
 
-    public var loop: Loop { Loop.a.holes.contains(hole) ? .a : .b }
+    public var loop: Loop { Loop(hole: hole) }
     /// De eerste versies hadden alleen Best Golf.
     public var course: String { courseID ?? "best-golf" }
     public var isFull: Bool { full == true }

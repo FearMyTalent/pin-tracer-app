@@ -1,0 +1,6 @@
+{"type":"FeatureCollection","features":[
+{"type": "Feature", "properties": {"hole": 1, "tees": ["white"], "reason": "Baanboekje of scorekaart, plek van 2026_quickortho25"}, "geometry": {"type": "Point", "coordinates": [5.2564845, 51.7248726]}},
+{"type": "Feature", "properties": {"hole": 2, "tees": ["orange"], "reason": "Baanboekje of scorekaart, plek van 2026_quickortho25"}, "geometry": {"type": "Point", "coordinates": [5.2599309, 51.7281395]}},
+{"type": "Feature", "properties": {"hole": 12, "tees": ["orange"], "reason": "Baanboekje of scorekaart, plek van 2026_quickortho25"}, "geometry": {"type": "Point", "coordinates": [5.253636, 51.7206925]}},
+{"type": "Feature", "properties": {"hole": 15, "tees": ["blue"], "reason": "Baanboekje of scorekaart, plek van 2026_quickortho25"}, "geometry": {"type": "Point", "coordinates": [5.2554406, 51.7238368]}}
+]}

@@ -55,6 +55,7 @@ import GolfCore
     @Test func readsRoundsSavedBeforeFullRounds() throws {
         let old = #"{"hole":10,"startedOn":820148400,"tee":"yellow","strokes":{"10":6}}"#
         let round = try JSONDecoder().decode(Round.self, from: Data(old.utf8))
+        #expect(round.player == nil)
         #expect(!round.isFull && round.strokes == [10: 6] && round.holes == Array(10...18) && round.course == "best-golf")
     }
 

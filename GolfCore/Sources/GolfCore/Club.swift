@@ -14,6 +14,37 @@ public func suggestedClub(for meters: Int, from clubs: [Club]) -> Club? {
     clubs.min { (abs($0.meters - meters), -$0.meters) < (abs($1.meters - meters), -$1.meters) }
 }
 
+public struct Advice: Equatable, Sendable {
+    public let club: Club
+    /// De club die beter bij de afstand past, maar in deze hindernis komt.
+    public let avoided: Club?
+    public let hazard: HazardKind?
+}
+
+/// Clubadvies tot het midden van de green, om water en bunkers heen. `nil` zonder clubs of als je op de green staat.
+public func advice(from p: Coordinate, hole: Hole, clubs: [Club]) -> Advice? {
+    let green = greenDistances(from: p, green: hole.green)
+    guard let back = green.back, let best = suggestedClub(for: green.middle, from: clubs) else { return nil }
+
+    // shortcut: rekent met waar de bal ligt als je recht slaat, met 8 m speling. Meenemen hoe ver iemand afwijkt kan zodra de app slagen meet.
+    func trouble(_ club: Club) -> HazardKind? {
+        let arc = distanceMark(club.meters, from: p, hole: hole).arc, spot = arc[arc.count / 2]
+        guard !contains(hole.green, spot) else { return nil }
+        let hit = hole.hazards.filter {
+            contains($0.outline, spot) || distance(spot, toLine: $0.outline + $0.outline.prefix(1)) <= 8
+        }
+        return hit.contains { $0.kind == .water } ? .water : hit.first?.kind
+    }
+
+    // Dichterbij dan de kortste club sla je zachter: dan zegt de slagafstand niet waar de bal komt.
+    guard green.middle >= clubs.map(\.meters).min() ?? 0, let hazard = trouble(best) else {
+        return Advice(club: best, avoided: nil, hazard: nil)
+    }
+    // Ver over de green heen is geen uitweg.
+    let safe = clubs.filter { $0.meters <= back + 10 && trouble($0) == nil }
+    return Advice(club: suggestedClub(for: green.middle, from: safe) ?? best, avoided: best, hazard: hazard)
+}
+
 /// De clubs die meegaan de baan op. Meer dan 14 mag niet (golfregel 4.1b), de putter telt mee.
 public struct Bag: Codable, Equatable, Sendable {
     public static let limit = 14

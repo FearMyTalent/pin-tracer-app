@@ -18,14 +18,14 @@ struct HoleScreen: View {
 
     var body: some View {
         if let hole = model.hole, let tee = hole.tees[round.tee] {
-            let state = Display(model: model, hole: hole, tee: tee)
+            let state = Display(model: model, hole: hole, tee: tee), advice = showsClubs ? state.advice : nil
             VStack(spacing: 0) {
-                map(hole, tee, state)
+                map(hole, tee, state, advice)
                     .overlay(alignment: .top) { header(hole) }
                     .padding(.bottom, -HoleMap.panelOverlap)
                 VStack(spacing: 10) {
-                    distances(state, hole)
-                    strokeCounter
+                    distances(state, hole, advice?.club)
+                    strokeCounter(hole)
                     navigation
                 }
                 .padding(.horizontal)
@@ -97,7 +97,7 @@ struct HoleScreen: View {
             .background(Color.overPhoto, in: .capsule)
     }
 
-    private func map(_ hole: Hole, _ tee: Coordinate, _ state: Display) -> some View {
+    private func map(_ hole: Hole, _ tee: Coordinate, _ state: Display, _ advice: Advice?) -> some View {
         @Bindable var model = model
         return HoleMap(
             course: model.course, hole: hole, tee: tee,
@@ -131,7 +131,7 @@ struct HoleScreen: View {
                                     .background(opensClubs ? Color.cream : Color.overPhoto, in: .rect(cornerRadius: 12))
                             }
                             .accessibilityLabel(opensClubs ? "Clublijst inklappen" : "Clublijst uitklappen")
-                            if opensClubs { clubStrip(advice: advice(state)).transition(.opacity) }
+                            if opensClubs { clubStrip(advice: advice?.club).transition(.opacity) }
                         }
                     }
                 }
@@ -154,6 +154,7 @@ struct HoleScreen: View {
                             model.closeUp ? "arrow.down.right.and.arrow.up.left" : "flag.fill")
                     }
                 }
+                if let advice, let avoided = advice.avoided { warning(advice, avoided) }
                 if let notice = state.notice { noticeBar(notice, state) }
             }
             .padding(.horizontal, 10)
@@ -162,9 +163,15 @@ struct HoleScreen: View {
         }
     }
 
-    /// Alleen met een actuele afstand, en niet als je op de green staat.
-    private func advice(_ state: Display) -> Club? {
-        state.isStale || !showsClubs || state.green?.front == nil ? nil : state.green.flatMap { suggestedClub(for: $0.middle, from: model.clubs) }
+    private func warning(_ advice: Advice, _ avoided: Club) -> some View {
+        let trouble = "\(avoided.name) komt in \(advice.hazard == .water ? "het water" : "een bunker")"
+        return Label(advice.club == avoided ? "Let op: \(trouble)" : "\(trouble): neem \(advice.club.name)", systemImage: "exclamationmark.triangle.fill")
+            .font(.subheadline.bold())
+            .padding(.horizontal, 14)
+            .frame(minHeight: 36)
+            .foregroundStyle(Color.photoGold)
+            .background(Color.overPhoto, in: .capsule)
+            .frame(maxWidth: .infinity)
     }
 
     /// Knoppen per club. Geel is het advies tot het midden van de green, blauw de gekozen club.
@@ -222,7 +229,7 @@ struct HoleScreen: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func distances(_ state: Display, _ hole: Hole) -> some View {
+    private func distances(_ state: Display, _ hole: Hole, _ advice: Club?) -> some View {
         func text(_ meters: Int?) -> String { meters.map { "\($0)" } ?? "–" }
         let front = text(state.green?.front), middle = text(state.green?.middle), back = text(state.green?.back)
         return VStack(spacing: 0) {
@@ -258,7 +265,7 @@ struct HoleScreen: View {
             }
         }
         .overlay(alignment: .trailing) {
-            if let club = advice(state) {
+            if let club = advice {
                 VStack(spacing: 0) {
                     Text("Advies").font(.subheadline)
                     Text(club.name).font(.system(size: 32, weight: .bold, design: .rounded))
@@ -274,10 +281,19 @@ struct HoleScreen: View {
         }
     }
 
-    private var strokeCounter: some View {
-        let strokes = round.strokes[round.hole]
+    private func strokeCounter(_ hole: Hole) -> some View {
+        let strokes = round.strokes[round.hole], points = round.points(on: hole, of: model.course)
         return HStack {
-            Text("Slagen").font(.title3.bold())
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Slagen").font(.title3.bold())
+                if let extra = round.extraStrokes(on: hole, of: model.course) {
+                    Text(points.map { "\(extra) extra, \(pointsText($0))" } ?? "\(extra) extra")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.caption)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+            }
             Spacer()
             counterButton("minus", "Slag eraf") { model.round?.removeStroke() }
                 .disabled(strokes == nil)
@@ -361,6 +377,8 @@ private struct Display {
     var needsSettings = false
     var notice: String?
     var green: GreenDistances?
+    /// Alleen met een actuele afstand.
+    var advice: Advice?
 
     init(model: AppModel, hole: Hole, tee: Coordinate) {
         let reading = model.reading
@@ -386,6 +404,7 @@ private struct Display {
             }
         }
         green = origin.map { greenDistances(from: $0, green: hole.green) }
+        if !isStale { advice = origin.flatMap { GolfCore.advice(from: $0, hole: hole, clubs: model.clubs) } }
     }
 }
 
