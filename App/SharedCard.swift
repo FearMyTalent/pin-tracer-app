@@ -18,7 +18,13 @@ struct SharedCard: Transferable {
     @MainActor func png() -> Data? {
         let renderer = ImageRenderer(content: SharedCardView(round: round, course: course))
         renderer.scale = 3
-        return renderer.uiImage?.pngData()
+        guard let card = renderer.uiImage else { return nil }
+        // Het plaatje valt iets hoger uit dan de kaart. Zonder vulling is dat een wit randje.
+        return UIGraphicsImageRenderer(size: card.size, format: card.imageRendererFormat).pngData { context in
+            UIColor(.forest).setFill()
+            context.fill(CGRect(origin: .zero, size: card.size))
+            card.draw(at: .zero)
+        }
     }
 }
 

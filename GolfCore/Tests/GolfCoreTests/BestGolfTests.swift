@@ -9,7 +9,8 @@ let bestGolfFile = courseFolder.appending(path: "best-golf.geojson")
 
 @Test(arguments: ["best-golf", "the-duke", "haverleij", "loonsche-duynen", "bonte-bij"])
 func everyGreenHasASlope(course: String) {
-    for hole in 1...18 {
+    // Hole 2 van De Loonsche Duynen is aangelegd na de hoogtemeting, zie NEWER in tools/fetch_slopes.py.
+    for hole in 1...18 where course != "loonsche-duynen" || hole != 2 {
         let file = courseFolder.deletingLastPathComponent().appending(path: "slopes/\(course)-\(hole).webp")
         #expect(FileManager.default.fileExists(atPath: file.path), "\(file.lastPathComponent)")
     }

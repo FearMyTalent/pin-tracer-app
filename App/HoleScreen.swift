@@ -223,7 +223,7 @@ struct HoleScreen: View {
     private func map(_ hole: Hole, _ tee: Coordinate, _ state: Display, _ advice: Advice?) -> some View {
         @Bindable var model = model
         // Net als clubadvies mag de helling niet zomaar bij een wedstrijd.
-        let showsSlope = showsSlope && showsClubs && model.closeUp
+        let showsSlope = showsSlope && showsClubs && model.closeUp && HoleMap.slopeFile(model.course, hole) != nil
         return HoleMap(
             course: model.course, hole: hole, tee: tee,
             hazards: model.course.hazards.filter { $0.kind == .water ? showsWater : showsBunkers }, showsLines: showsLines,
@@ -296,18 +296,19 @@ struct HoleScreen: View {
         }
     }
 
-    /// Kleuren gelijk aan tools/fetch_slopes.py.
+    /// Een kleur per graad, gelijk aan tools/fetch_slopes.py.
+    private static let slopeColors = [0x2F6B52, 0x8FA574, 0xE9CB80, 0xC98B3C, 0x9C4A22].map { hex in
+        Color(red: Double(hex >> 16) / 255, green: Double(hex >> 8 & 255) / 255, blue: Double(hex & 255) / 255)
+    }
+
     private var slopeLegend: some View {
         HStack(spacing: 6) {
-            Text("Laag")
-            LinearGradient(
-                stops: [.init(color: .forest, location: 0), .init(color: .pine, location: 0.35), .init(color: .gold, location: 0.7), .init(color: .photoGold, location: 1)],
-                startPoint: .leading, endPoint: .trailing
-            )
-            // Met de knop voor je plek erbij is er minder ruimte.
-            .frame(width: model.following ? 48 : 20, height: 12)
-            .border(Color.sage)
-            Text("Hoog")
+            Text("Vlak")
+            HStack(spacing: 1) {
+                // Met de knop voor je plek erbij is er minder ruimte.
+                ForEach(Self.slopeColors, id: \.self) { $0.frame(width: model.following ? 14 : 6, height: 14) }
+            }
+            Text("Steil")
         }
         .font(.subheadline.bold())
         .fixedSize()
@@ -315,7 +316,7 @@ struct HoleScreen: View {
         .frame(minHeight: 48)
         .background(Color.overPhoto, in: .capsule)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Helling: donkergroen is laag, goud is hoog")
+        .accessibilityLabel("Helling: donkergroen is vlak, goud is steiler, roestbruin is het steilst")
     }
 
     private func warning(_ advice: Advice, _ avoided: Club) -> some View {

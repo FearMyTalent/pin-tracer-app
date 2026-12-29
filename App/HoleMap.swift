@@ -15,7 +15,7 @@ struct HoleMap: UIViewRepresentable {
     let target: Coordinate?
     let club: Club?
     let closeUp: Bool
-    /// Hoogte en helling van de green.
+    /// Helling van de green, met de vlag op een stok.
     let showsSlope: Bool
     /// `nil` is het midden van de green.
     let flag: Coordinate?
@@ -30,6 +30,11 @@ struct HoleMap: UIViewRepresentable {
     static let headerHeight: CGFloat = 72
     /// Zo ver ligt het paneel onderin over de kaart heen.
     static let panelOverlap: CGFloat = 28
+
+    /// `nil` als de green nieuwer is dan de hoogtemeting.
+    static func slopeFile(_ course: Course, _ hole: Hole) -> URL? {
+        Bundle.main.url(forResource: "\(course.id)-\(hole.number)", withExtension: "webp")
+    }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -95,11 +100,12 @@ struct HoleMap: UIViewRepresentable {
         let a = heading * .pi / 180
         let side = points.map { $0.x * cos(a) + $0.y * sin(a) }
         let up = points.map { $0.x * sin(a) - $0.y * cos(a) }
-        let margin = 12 * MKMapPointsPerMeterAtLatitude(tee.lat)
+        // De green mag breed in beeld, om de helling te lezen.
+        let margin = (closeUp ? 3 : 12) * MKMapPointsPerMeterAtLatitude(tee.lat)
         // De hole past in het vrije stuk: naast de clubs, onder de kop en boven de melding onderin.
         let width = Double(map.bounds.width), height = Double(map.bounds.height)
         let top = Double((map.window?.safeAreaInsets.top ?? 0) + Self.headerHeight)
-        let bottom = Double(Self.panelOverlap + 64), right = 76.0
+        let bottom = Double(Self.panelOverlap + 64), right = closeUp ? 0 : 76.0
         let across = side.max()! - side.min()! + 2 * margin, along = up.max()! - up.min()! + 2 * margin
         let scale = max(across / (width - right), along / (height - top - bottom))
         let s = (side.min()! + side.max()! + right * scale) / 2
@@ -181,6 +187,8 @@ struct HoleMap: UIViewRepresentable {
                     map.addOverlay(slope, level: .aboveLabels)
                 }
                 map.addOverlay(green, level: .aboveLabels)
+                // Weg en terug, want met de helling ziet hij er anders uit.
+                map.removeAnnotation(flag)
                 map.addAnnotation(flag)
             }
             if dragStart == nil { flag.coordinate = (view.flag ?? centroid(view.hole.green)).location }
@@ -351,8 +359,9 @@ struct HoleMap: UIViewRepresentable {
             let isGreen = overlay.title == "green"
             let color = isGreen ? .white : overlay.title == HazardKind.water.rawValue ? UIColor(.water) : UIColor(.photoGold)
             renderer.strokeColor = color
-            renderer.lineWidth = isGreen ? 4 : 2.5
-            renderer.fillColor = color.withAlphaComponent(isGreen && drawnSlope ? 0 : 0.25)
+            renderer.lineWidth = isGreen && !drawnSlope ? 4 : 2.5
+            // Bij de helling blijven alleen de randen over: goud betekent daar steil.
+            renderer.fillColor = color.withAlphaComponent(drawnSlope ? 0 : 0.25)
             return renderer
         }
 
@@ -364,6 +373,7 @@ struct HoleMap: UIViewRepresentable {
             guard annotation === pin || annotation === flag else { return nil }
             let view = MKAnnotationView(annotation: annotation, reuseIdentifier: nil)
             let isFlag = annotation === flag
+            if isFlag, drawnSlope { return poleView(view) }
             let symbol = UIImage(
                 systemName: isFlag ? "flag.fill" : "scope",
                 withConfiguration: UIImage.SymbolConfiguration(pointSize: isFlag ? 26 : 28, weight: .bold))!
@@ -383,6 +393,37 @@ struct HoleMap: UIViewRepresentable {
                 view.isAccessibilityElement = true
                 view.accessibilityLabel = "Vlag"
             }
+            return view
+        }
+
+        /// Wit en op een stok: het goud valt weg op de kleuren van de helling. De voet staat op de plek zelf.
+        private func poleView(_ view: MKAnnotationView) -> MKAnnotationView {
+            let size = CGSize(width: 34, height: 52), foot = CGPoint(x: 5, y: 47)
+            view.image = UIGraphicsImageRenderer(size: size).image { _ in
+                let pole = UIBezierPath(), cloth = UIBezierPath()
+                pole.move(to: foot)
+                pole.addLine(to: CGPoint(x: 5, y: 4))
+                cloth.move(to: CGPoint(x: 5, y: 4))
+                cloth.addLine(to: CGPoint(x: 31, y: 13))
+                cloth.addLine(to: CGPoint(x: 5, y: 23))
+                cloth.close()
+                cloth.lineJoinStyle = .round
+                // Eerst alles donker en dikker, dat wordt het randje.
+                for (color, extra) in [(UIColor(.forest), 2.5), (UIColor(.cream), 0)] as [(UIColor, CGFloat)] {
+                    color.set()
+                    pole.lineWidth = 2 + extra
+                    pole.stroke()
+                    cloth.lineWidth = 0.5 + extra
+                    cloth.stroke()
+                    cloth.fill()
+                    UIBezierPath(arcCenter: foot, radius: 2.5 + extra / 2, startAngle: 0, endAngle: 2 * .pi, clockwise: true).fill()
+                }
+            }
+            view.centerOffset = CGPoint(x: size.width / 2 - foot.x, y: size.height / 2 - foot.y)
+            view.zPriority = .max
+            view.isUserInteractionEnabled = false
+            view.isAccessibilityElement = true
+            view.accessibilityLabel = "Vlag"
             return view
         }
 
@@ -477,7 +518,7 @@ struct HoleMap: UIViewRepresentable {
         func gestureRecognizer(_ a: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
             guard a === drag, let map = a.view as? MKMapView else { return true }
             let foot = map.convert(flag.coordinate, toPointTo: map), point = touch.location(in: map)
-            return shown.closeUp && hypot(foot.x + 13 - point.x, foot.y - 15 - point.y) < 36
+            return shown.closeUp && hypot(foot.x + 13 - point.x, foot.y - 20 - point.y) < 36
         }
 
         func gestureRecognizer(_ a: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith b: UIGestureRecognizer) -> Bool {
@@ -492,17 +533,18 @@ struct HoleMap: UIViewRepresentable {
     }
 }
 
-/// Hoogte van de green in kleur, met pijltjes naar beneden. Gemaakt door tools/fetch_slopes.py, passend op de rechthoek om de green.
+/// Helling van de green: kleur voor hoe steil, hoogtelijnen en pijlen naar beneden. Gemaakt door tools/fetch_slopes.py, passend op
+/// de rechthoek om de green plus 12 meter.
 private final class Slope: NSObject, MKOverlay {
     let boundingMapRect: MKMapRect
     let coordinate: CLLocationCoordinate2D
     let image: UIImage
 
     init?(course: Course, hole: Hole, area: MKMapRect) {
-        guard let file = Bundle.main.url(forResource: "\(course.id)-\(hole.number)", withExtension: "webp"),
-              let image = UIImage(contentsOfFile: file.path) else { return nil }
+        guard let file = HoleMap.slopeFile(course, hole), let image = UIImage(contentsOfFile: file.path) else { return nil }
         self.image = image.preparingForDisplay() ?? image
-        boundingMapRect = area
+        let margin = -12 * MKMapPointsPerMeterAtLatitude(hole.green[0].lat)
+        boundingMapRect = area.insetBy(dx: margin, dy: margin)
         coordinate = MKMapPoint(x: area.midX, y: area.midY).coordinate
     }
 }
