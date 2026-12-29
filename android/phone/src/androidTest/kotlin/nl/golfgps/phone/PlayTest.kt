@@ -381,12 +381,12 @@ class PlayTest {
         tap("Green")
         shot("green")
         assertNull(model.flag)
-        dragFlag(by = 110f)
+        dragFlag(meters = 5)
         assertNotNull(model.flag)
         assertTrue(model.following)
         expect("Vlag ")
         shot("vlag")
-        dragFlag(by = 900f)
+        dragFlag(meters = 30)
         assertNull(model.flag)
         tap("Hele hole")
 
@@ -409,7 +409,7 @@ class PlayTest {
     }
 
     /** Sleept de vlag naar beneden, vanaf de plek waar het scherm hem tekent. */
-    private fun dragFlag(by: Float) {
+    private fun dragFlag(meters: Int) {
         val size = map.fetchSemanticsNode().size
         val dp = context.resources.displayMetrics.density.toDouble()
         @Suppress("DEPRECATION") val bar = rule.activity.window.decorView.rootWindowInsets.systemWindowInsetTop
@@ -417,6 +417,7 @@ class PlayTest {
         val start = frameStart(hole, hole.tees.getValue(model.round!!.tee), model.location.fix?.position)
         val camera = frame(hole, start, true, size.width.toDouble(), size.height.toDouble(), MapInsets(bar + 72 * dp, 92 * dp, 0.0))
         val foot = camera.toScreen((model.flag ?: centroid(hole.green)).toMap())
+        val by = (meters * pointsPerMeter(start.lat) * camera.scale).toFloat()
         val from = Offset(foot.x.toFloat(), foot.y.toFloat() - 10)
         map.performTouchInput { swipe(from, from + Offset(0f, by), 400) }
         rule.waitForIdle()

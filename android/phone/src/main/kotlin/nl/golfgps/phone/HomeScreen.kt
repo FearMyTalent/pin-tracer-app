@@ -15,9 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -98,13 +97,15 @@ fun HomeScreen() {
                 last = it
             }
         }
-        when (tab) {
-            HomeTab.COURSES -> Courses(scroll) { chosen = it }
-            HomeTab.ROUNDS -> Rounds(scroll) { opened = it }
-            HomeTab.BAG -> Box(Modifier.statusBarsPadding()) { ClubList(scroll, isUnderBar = true) }
-            HomeTab.MORE -> More(scroll) { page = it }
+        Box(Modifier.fillMaxSize().covered(chosen != null || opened != null || page != null)) {
+            when (tab) {
+                HomeTab.COURSES -> Courses(scroll) { chosen = it }
+                HomeTab.ROUNDS -> Rounds(scroll) { opened = it }
+                HomeTab.BAG -> Box(Modifier.statusBarsPadding()) { ClubList(scroll, isUnderBar = true) }
+                HomeTab.MORE -> More(scroll) { page = it }
+            }
+            HomeBar(tab, barIsSmall, Modifier.align(Alignment.BottomStart)) { if (barIsSmall) barIsSmall = false else tab = it }
         }
-        HomeBar(tab, barIsSmall, Modifier.align(Alignment.BottomStart)) { if (barIsSmall) barIsSmall = false else tab = it }
 
         model.courses.firstOrNull { it.id == chosen }?.let { course -> StartScreen(course) { chosen = null } }
         model.history.firstOrNull { it.startedOn.toEpochMilli() == opened }?.let { round -> ScorecardPage(round, { opened = null }) }
@@ -228,13 +229,11 @@ private fun CourseRow(course: Course, onClick: () -> Unit) {
     val isPinned = course.id in model.pinned
     var opensMenu by remember { mutableStateOf(false) }
     val holes = if (course.isPlayedTwice) course.holes.take(9) else course.holes
-    Row(Modifier.height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
-        Row(
-            Modifier.weight(1f).combinedClickable(role = Role.Button, onLongClickLabel = "Meteen beginnen", onLongClick = { opensMenu = true }, onClick = onClick),
-            Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
-        ) {
-            Picture(course.id, Modifier.width(104.dp).fillMaxHeight(), "${course.id}.jpg", scale = ContentScale.Crop)
-            Column(Modifier.weight(1f).heightIn(min = 84.dp).padding(vertical = 8.dp), Arrangement.Center) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f).combinedClickable(role = Role.Button, onLongClickLabel = "Meteen beginnen", onLongClick = { opensMenu = true }, onClick = onClick)) {
+            // De foto groeit mee met een naam van twee regels.
+            Picture(course.id, Modifier.matchParentSize().wrapContentWidth(Alignment.Start).width(104.dp), "${course.id}.jpg", scale = ContentScale.Crop)
+            Column(Modifier.heightIn(min = 84.dp).padding(start = 118.dp, top = 8.dp, bottom = 8.dp), Arrangement.Center) {
                 Text(course.name, style = serif(24))
                 Text("${holes.size} holes, par ${holes.sumOf { it.par }}", color = Caption, style = Type.small)
             }

@@ -203,7 +203,7 @@ fun HoleScreen(round: Round) {
                 opensHoles = false
                 if (number != round.hole) model.show { it.select(number) }
             }
-            Box(Modifier.offset(x = slide).then(if (opensHoles) Modifier.clearAndSetSemantics {} else Modifier)) {
+            Box(Modifier.offset(x = slide).covered(opensHoles || sheet != null)) {
                 Playing(
                     round, hole, tee, isSimple = model.showsSimple && !opensMap, onMap = { opensMap = it },
                     onSheet = { sheet = it }, onHoles = { opensHoles = true }, onNote = { editsNote = true },

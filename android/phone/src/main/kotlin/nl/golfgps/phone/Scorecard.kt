@@ -75,7 +75,7 @@ fun ScorecardPage(
     var isSharing by remember { mutableStateOf(false) }
     val holes = holesOf(round, course, withCurrent = onSelect != null)
 
-    Page(name ?: "Scorekaart", onClose, closeText, action = {
+    Page(name ?: "Scorekaart", onClose, closeText, isCovered = opened != null, action = {
         if (name == null && round.playedHoles.isNotEmpty()) RoundIcon(Icons.Share, "Delen", { isSharing = true }, Color.Transparent)
     }) {
         if (isSharing) SharedCard(round, course) { isSharing = false }

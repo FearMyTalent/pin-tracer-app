@@ -20,8 +20,9 @@ trap "kill $!" EXIT
 adb shell am start -W -n $APP/nl.golfgps.phone.MainActivity
 sleep 10
 adb exec-out screencap -p > shots/heropend.png
-adb shell uiautomator dump /sdcard/scherm.xml
-adb pull /sdcard/scherm.xml scherm.xml
+# Mislukt soms, omdat het scherm elke seconde verandert.
+for poging in 1 2 3 4 5 6 7 8; do adb shell uiautomator dump /sdcard/scherm.xml | grep -q "dumped to" && break; sleep 1; done
+adb pull /sdcard/scherm.xml scherm.xml || touch scherm.xml
 for text in "Slagen: 7" "Vlag "; do
   if grep -q "$text" scherm.xml; then echo "NA AFSLUITEN AANWEZIG: $text"; else failed=1; echo "NA AFSLUITEN KWIJT: $text"; fi
 done

@@ -51,6 +51,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -211,14 +212,17 @@ fun FlatButton(
 fun RoundIcon(icon: ImageVector, label: String, onClick: () -> Unit, color: Color = OverPhoto, content: Color = Cream, enabled: Boolean = true) =
     FlatButton(onClick, Modifier.size(48.dp), label, color, content, enabled = enabled) { Icon(icon, null, Modifier.size(24.dp)) }
 
+/** Ligt er een ander scherm overheen, dan leest een schermlezer dit niet meer voor. */
+fun Modifier.covered(isCovered: Boolean): Modifier = if (isCovered) clearAndSetSemantics {} else this
+
 /** Vult een heel scherm over het vorige heen, met een titel en links een knop om te sluiten. */
 @Composable
 fun Page(
-    title: String, onClose: () -> Unit, closeText: String? = null, action: @Composable () -> Unit = {}, content: @Composable BoxScope.() -> Unit,
+    title: String, onClose: () -> Unit, closeText: String? = null, isCovered: Boolean = false, action: @Composable () -> Unit = {}, content: @Composable BoxScope.() -> Unit,
 ) {
     BackHandler(onBack = onClose)
     // Vangt alle tikken op: eronder ligt nog een scherm.
-    ForestBackground(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null) {}) {
+    ForestBackground(Modifier.fillMaxSize().covered(isCovered).clickable(remember { MutableInteractionSource() }, null) {}) {
         Column(Modifier.statusBarsPadding()) {
             Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 8.dp)) {
                 Text(

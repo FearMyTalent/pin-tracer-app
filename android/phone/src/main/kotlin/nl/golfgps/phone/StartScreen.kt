@@ -64,7 +64,7 @@ fun StartScreen(course: Course, onClose: () -> Unit) {
         }
     }
 
-    Page("", onClose) {
+    Page("", onClose, isCovered = edited != null) {
         PageList {
             LargeTitle("Nieuwe ronde")
             SectionTitle("Golfbaan")
