@@ -56,7 +56,8 @@ struct HomeScreen: View {
                 .frame(maxWidth: .infinity)
                 // Krimpt terwijl het onder de statusbalk schuift.
                 .visualEffect { logo, place in
-                    let away = min(1, max(0, (20 - place.frame(in: .global).minY) / 110))
+                    let top: CGFloat = place.frame(in: .global).minY
+                    let away: CGFloat = min(1, max(0, (20 - top) / 110))
                     return logo.scaleEffect(1 - 0.4 * away, anchor: .bottom).opacity(1 - away)
                 }
                 .listRowBackground(Color.clear)

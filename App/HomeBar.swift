@@ -70,7 +70,8 @@ extension View {
             .onScrollGeometryChange(for: Int.self) { place in
                 let insets = place.contentInsets.top + place.contentInsets.bottom
                 let end = place.contentSize.height + insets - place.containerSize.height
-                return Int(max(0, min(place.contentOffset.y + place.contentInsets.top, end)) / 48)
+                let top: CGFloat = place.contentOffset.y + place.contentInsets.top
+                return Int(max(0, min(top, end)) / 48)
             } action: { old, new in
                 isSmall.wrappedValue = new > old
             }

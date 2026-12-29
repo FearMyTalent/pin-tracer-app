@@ -32,7 +32,7 @@ struct HoleMap: UIViewRepresentable {
     static let panelOverlap: CGFloat = 28
 
     /// `nil` als de green nieuwer is dan de hoogtemeting.
-    static func slopeFile(_ course: Course, _ hole: Hole) -> URL? {
+    nonisolated static func slopeFile(_ course: Course, _ hole: Hole) -> URL? {
         Bundle.main.url(forResource: "\(course.id)-\(hole.number)", withExtension: "webp")
     }
 
