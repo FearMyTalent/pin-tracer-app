@@ -35,12 +35,6 @@ struct HomeScreen: View {
                             // Geen rol `destructive`: dan verdwijnt de regel al voordat de speler het bevestigt.
                             Button("Verwijder") { asksToDiscard = true }.tint(.red)
                         }
-                        .alert("Ronde verwijderen?", isPresented: $asksToDiscard) {
-                            Button("Annuleer", role: .cancel) {}
-                            Button("Verwijder", role: .destructive) { model.discard() }
-                        } message: {
-                            Text("Deze ronde en je slagen worden niet bewaard.")
-                        }
                     } header: {
                         SectionTitle("Lopende ronde")
                     }
@@ -79,6 +73,13 @@ struct HomeScreen: View {
                 }
             }
             .forestList()
+            // Hier en niet bij de regel zelf: die is licht, en dan is "Annuleer" donkergroen op donker.
+            .alert("Ronde verwijderen?", isPresented: $asksToDiscard) {
+                Button("Annuleer", role: .cancel) {}
+                Button("Verwijder", role: .destructive) { model.discard() }
+            } message: {
+                Text("Deze ronde en je slagen worden niet bewaard.")
+            }
             .navigationTitle("Pin Tracer")
             .toolbarVisibility(.hidden, for: .navigationBar)
             .navigationDestination(item: $chosen) { id in
