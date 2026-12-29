@@ -26,7 +26,7 @@ class ModelTest {
     private val haverleij = courses.first { it.id == "haverleij" }
     private var time = Instant.parse("2026-06-01T10:00:00Z")
     private fun model() = Model(courses, folder.root) { time }
-    private val phone = PhoneData(Player(handicap = 18.4), mapOf("6i" to 140, "7i" to 130, "D" to 200), Bag.of(listOf("6i", "7i", "P")))
+    private val fromPhone = PhoneData(Player(handicap = 18.4), mapOf("6i" to 140, "7i" to 130, "D" to 200), Bag.of(listOf("6i", "7i", "P")))
 
     /** Zoveel meter ten zuiden van het midden van de green van hole 1. */
     private fun south(meters: Double) = centroid(haverleij.holes[0].green).let { Coordinate(it.lat - meters / 111_250, it.lon) }
@@ -76,14 +76,14 @@ class ModelTest {
     @Test fun `gegevens van de telefoon tellen meteen mee en blijven bewaard`() {
         val model = model().apply { start(haverleij, Loop.A, isFull = true); change { it.addStroke() } }
         assertNull(model.round!!.points(haverleij))
-        model.receive(phone)
+        model.receive(fromPhone)
         assertNotNull(model.round!!.points(haverleij))
         // De driver zit niet in de tas.
         assertEquals(setOf("6i", "7i"), model().phone.clubs.map { it.name }.toSet())
     }
 
     @Test fun `afstand en club volgen de gps`() {
-        val model = model().apply { receive(phone); start(haverleij, Loop.A, isFull = true) }
+        val model = model().apply { receive(fromPhone); start(haverleij, Loop.A, isFull = true) }
         assertEquals("Zoekt gps", model.display().note)
         model.measure(4.0)
         val good = model.display()
@@ -116,7 +116,7 @@ class ModelTest {
 
     @Test fun `vlag en clubs uit komen van de telefoon`() {
         val model = model().apply { start(haverleij, Loop.A, isFull = true); measure(4.0) }
-        model.receive(phone.copy(showsClubs = false, flags = mapOf(1 to south(10.0))))
+        model.receive(fromPhone.copy(showsClubs = false, flags = mapOf(1 to south(10.0))))
         assertEquals(Triple(130, true, null), model.display().let { Triple(it.toGo, it.isFlag, it.club) })
         // Een vlag hoort bij deze ronde.
         model.finish()

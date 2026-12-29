@@ -212,7 +212,7 @@ class RoundTest {
             }
             // Verzonnen tas en handicap, dezelfde als bij de schermafbeeldingen van de iPhone-app.
             val clubs = mapOf("D" to 200, "3w" to 180, "5h" to 160, "6i" to 140, "7i" to 130, "8i" to 120, "9i" to 110, "PW" to 95, "SW" to 70)
-            val phone = PhoneData(Player(handicap = 18.4), clubs, Bag.of(clubs.keys + "P"))
+            val phone = PhoneData(Player(handicap = 18.4), clubs, Bag(clubs.keys + "P"))
             File(app.filesDir, "phone.json").writeText(Model.json.encodeToString(phone))
         }
     }
