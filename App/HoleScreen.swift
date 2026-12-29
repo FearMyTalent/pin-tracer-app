@@ -12,8 +12,8 @@ struct HoleScreen: View {
     @AppStorage("showsLines") private var showsLines = true
     @AppStorage("showsHazards") private var showsHazards = false
     @AppStorage("showsClubs") private var showsClubs = true
-    /// De clublijst op de kaart is uitgeklapt.
-    @AppStorage("opensClubs") private var opensClubs = false
+    /// De clublijst op de kaart is uitgeklapt. Bij elke hole begint hij weer dicht.
+    @State private var opensClubs = UserDefaults.standard.bool(forKey: "demoOpenClubs")
     /// Alleen het getal, de slagen en de scorekaart.
     @AppStorage("showsSimple") private var showsSimple = false
     /// Op het eenvoudige scherm: de kaart staat open.
@@ -49,7 +49,10 @@ struct HoleScreen: View {
             .background(Color.forest)
             // Groter past niet naast elkaar; de belangrijkste getallen zijn al groot.
             .dynamicTypeSize(...DynamicTypeSize.xLarge)
-            .onChange(of: round.hole) { opensMap = false }
+            .onChange(of: round.hole) {
+                opensMap = false
+                opensClubs = false
+            }
             .onChange(of: showsSimple) { opensMap = false }
             .sheet(isPresented: $showsInfo) { InfoScreen() }
             .sheet(isPresented: $showsCard) { CardSheet(round: round) }

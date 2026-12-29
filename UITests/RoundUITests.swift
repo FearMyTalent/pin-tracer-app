@@ -181,6 +181,11 @@ final class RoundUITests: XCTestCase {
         XCTAssertTrue(button("7i, 140 meter").waitForNonExistence(timeout: 5))
         tap(app.buttons["Clublijst uitklappen"])
         expect(button("7i, 140 meter"))
+        // Bij een andere hole begint hij weer dicht.
+        tap(app.buttons["Volgende hole"])
+        expect(app.buttons["Clublijst uitklappen"])
+        tap(app.buttons["Vorige hole"])
+        tap(app.buttons["Clublijst uitklappen"])
 
         // Clubs en bunkers omzetten.
         tap(app.buttons["Info en instellingen"])

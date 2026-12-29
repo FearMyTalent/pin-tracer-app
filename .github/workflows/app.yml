@@ -61,7 +61,7 @@ jobs:
           shot thuis 52.0,5.0 -demoHole 9 -tee blue
           shot wissel 52.1,5.1 -demoHole 14 -demoNext YES
           shot green 51.495807,5.405653 -demoHole 6 -demoGreen YES
-          shot club 51.495807,5.405653 -demoHole 6 -demoClub 8i -opensClubs YES
+          shot club 51.495807,5.405653 -demoHole 6 -demoClub 8i -demoOpenClubs YES
           # Blijft de GPS metingen geven: stilstaand, lopend, en lopend na de knop GPS?
           shot stil 51.495807,5.405653 -demoHole 6
           sleep 20; xcrun simctl io "$UDID" screenshot screenshots/stil.png
@@ -78,7 +78,7 @@ jobs:
           shot hindernissen 51.491289,5.409513 -demoHole 1 -showsHazards YES
           shot wedstrijd 51.490796,5.413768 -demoHole 13 -showsHazards YES -showsClubs NO
           xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
-          shot groteletter 51.491289,5.409513 -demoHole 9 -showsHazards YES -opensClubs YES
+          shot groteletter 51.491289,5.409513 -demoHole 9 -showsHazards YES -demoOpenClubs YES
           xcrun simctl ui "$UDID" content_size large
           xcrun simctl privacy "$UDID" revoke location nl.golfgps.app
           shot geenlocatie 51.495807,5.405653 -demoHole 6
