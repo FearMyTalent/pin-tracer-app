@@ -1,0 +1,33 @@
+name: Android bouwen
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 8.10.2 }
+      - name: APK's bouwen
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/key.jks"
+            export KEYSTORE_FILE="$RUNNER_TEMP/key.jks"
+          fi
+          gradle -p android assembleDebug
+          cp android/phone/build/outputs/apk/debug/*.apk PinTracer-telefoon.apk
+          cp android/wear/build/outputs/apk/debug/*.apk PinTracer-horloge.apk
+      - name: Op de releasepagina zetten
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view android >/dev/null 2>&1 || gh release create android --title "Android" --notes "Nieuwste Android-versie" --latest=false
+          gh release upload android PinTracer-*.apk --clobber
