@@ -7,6 +7,7 @@ import android.os.SystemClock
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
@@ -135,6 +136,7 @@ class PlayTest {
         rule.waitForIdle()
         Thread.sleep(1500) // de luchtfoto wordt buiten de hoofdthread gelezen
         rule.waitForIdle()
+        Thread.sleep(500) // tot het laatste beeld ook echt op het scherm staat
         save(name)
     }
 
@@ -177,6 +179,8 @@ class PlayTest {
         expect("1 van 14 clubs")
         tap("IJzer 7")
         find(hasContentDescription("IJzer 7")).assertIsOn()
+        find(hasText("Klaar"))
+        find(hasContentDescription("IJzer 7, meters")).assertIsDisplayed() // boven het toetsenbord
         shot("tas")
         // Het toetsenbord gaat weg met de knop, en door zelf te scrollen.
         tap("Klaar")
