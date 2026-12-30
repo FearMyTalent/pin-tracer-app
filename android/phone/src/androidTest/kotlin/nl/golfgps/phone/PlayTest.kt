@@ -42,6 +42,7 @@ import nl.golfgps.core.StrokeKind
 import nl.golfgps.core.Tee
 import nl.golfgps.core.Wind
 import nl.golfgps.core.centroid
+import nl.golfgps.core.greenDistances
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -177,6 +178,13 @@ class PlayTest {
         tap("IJzer 7")
         find(hasContentDescription("IJzer 7")).assertIsOn()
         shot("tas")
+        // Het toetsenbord gaat weg met de knop, en door zelf te scrollen.
+        tap("Klaar")
+        waitFor("toetsenbord weg") { !exists(hasText("Klaar")) }
+        find(hasContentDescription("IJzer 7, meters")).performClick()
+        find(hasText("Klaar"))
+        find(hasContentDescription("IJzer 5")).performTouchInput { swipe(center, center - Offset(0f, 300f), 300) }
+        waitFor("toetsenbord weg na scrollen") { !exists(hasText("Klaar")) }
         assertEquals(mapOf("7i" to 140), model.clubMeters)
 
         rule.waitForIdle()
@@ -190,6 +198,7 @@ class PlayTest {
         expect("Vul een getal in van 0 tot en met 54")
         handicap.performTextReplacement("18,4")
         gone("Vul een getal in van 0 tot en met 54")
+        expect("Advies: speel van tee geel")
         shot("handicap")
         tap("Terug")
         expect("18,4")
@@ -248,6 +257,8 @@ class PlayTest {
         button("Best Golf").performScrollTo().performClick()
         tap("Blauw")
         expect("Baanhandicap")
+        expect("Advies bij handicap 18,4: tee geel")
+        assertEquals(Tee.BLUE, model.tee) // alleen advies
         button("Medespeler toevoegen").performScrollTo().performClick()
         find(hasText("Bewaar")).assertIsNotEnabled()
         find(hasContentDescription("Naam").and(hasSetTextAction())).performTextInput("Jan")
@@ -455,6 +466,30 @@ class PlayTest {
         assertEquals(10, model.round?.hole)
         map.performTouchInput { swipe(percentOffset(0.4f, 0.7f), percentOffset(0.4f, 0.4f)) }
         assertFalse(model.following)
+    }
+
+    /** Nog geen enkele plek, of de locatie staat uit: dan meet de app vanaf de tee. */
+    @Test fun measuresFromTheTeeWithoutGps() {
+        place = null
+        rule.runOnIdle { model.start(Loop.A, on = model.courses[0]) }
+        expect("Geen gps: gemeten vanaf tee geel")
+        assertNull(model.location.fix)
+        val hole = model.hole!!
+        val fromTee = greenDistances(hole.tees.getValue(Tee.YELLOW), hole.green).middle
+        expect("Midden green $fromTee meter")
+        map.performTouchInput { click(percentOffset(0.4f, 0.45f)) }
+        expect(" m, verwijder de meting")
+        shot("zondergps")
+        val manager = context.getSystemService(LocationManager::class.java)
+        manager.setTestProviderEnabled(LocationManager.GPS_PROVIDER, false)
+        expect("Locatie uit: gemeten vanaf tee geel")
+        expect("Midden green $fromTee meter")
+        button("Instellingen")
+        shot("locatieuit")
+        manager.setTestProviderEnabled(LocationManager.GPS_PROVIDER, true)
+        place = hole6
+        waitFor("gps") { model.location.fix != null }
+        gone("gemeten vanaf tee")
     }
 
     /** Zonder echt horloge: wat er gebeurt met een bericht dat ervandaan komt. */

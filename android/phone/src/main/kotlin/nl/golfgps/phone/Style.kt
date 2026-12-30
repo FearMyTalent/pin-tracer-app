@@ -7,7 +7,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -21,6 +23,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
@@ -38,6 +42,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +59,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -159,6 +167,26 @@ fun ForestBackground(modifier: Modifier = Modifier, content: @Composable BoxScop
     }
 }
 
+/** Vaste knop boven het toetsenbord: niet elk toetsenbord heeft een eigen toets om te sluiten. */
+@Composable
+fun BoxScope.CloseKeyboard() {
+    if (WindowInsets.ime.getBottom(LocalDensity.current) == 0) return
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    FlatButton({ focus.clearFocus(); keyboard?.hide() }, Modifier.align(Alignment.BottomEnd).imePadding().padding(12.dp).height(48.dp), color = PhotoGold, content = Forest) {
+        Text("Klaar", Modifier.padding(horizontal = 22.dp), style = Type.headline)
+    }
+}
+
+/** Een lijst met invulvakken: zelf scrollen sluit het toetsenbord. */
+@Composable
+fun CloseKeyboardOnScroll(scroll: ScrollState) {
+    val focus = LocalFocusManager.current
+    // Alleen slepen met je vinger telt: Android scrolt ook zelf, om het vak boven het toetsenbord te houden.
+    val isDragged by scroll.interactionSource.collectIsDraggedAsState()
+    LaunchedEffect(isDragged) { if (isDragged) focus.clearFocus() }
+}
+
 /** Groen achter de knoppen van Android, anders vallen die weg boven een crème blok. */
 @Composable
 fun BoxScope.NavigationShade() =
@@ -243,7 +271,10 @@ fun Page(
                 }
                 Box(Modifier.align(Alignment.CenterEnd)) { action() }
             }
-            Box(Modifier.weight(1f), content = content)
+            Box(Modifier.weight(1f)) {
+                content()
+                CloseKeyboard()
+            }
         }
         NavigationShade()
     }

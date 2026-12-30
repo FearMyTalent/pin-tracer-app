@@ -135,15 +135,12 @@ private class Display(model: AppModel, hole: Hole, tee: Coordinate, wind: Wind?)
         val reading = model.reading
         origin = reading.origin(tee)
         val fix = model.location.fix
+        val fromTee = "gemeten vanaf tee ${model.round?.tee?.label?.lowercase().orEmpty()}"
         when {
             model.spot != null -> notice = "Plek vastgezet"
             problem != null -> {
-                origin = null
-                notice = when (problem) {
-                    LocationSource.Problem.OFF -> "Locatie staat uit"
-                    LocationSource.Problem.NOT_ALLOWED -> "Locatie mag niet"
-                    LocationSource.Problem.IMPRECISE -> "Zet precieze locatie aan"
-                }
+                origin = tee
+                notice = (if (problem == LocationSource.Problem.IMPRECISE) "Zet precieze locatie aan" else "Locatie uit") + ": $fromTee"
             }
             else -> {
                 when (reading) {
@@ -153,14 +150,16 @@ private class Display(model: AppModel, hole: Hole, tee: Coordinate, wind: Wind?)
                         isStale = true
                         notice = "Gps onnauwkeurig (± ${reading.meters} m)"
                     }
-                    is Reading.Searching -> {
+                    is Reading.Searching -> if (reading.last == null) {
+                        notice = "Geen gps: $fromTee"
+                    } else {
                         origin = reading.last
                         isStale = true
-                        notice = if (reading.last == null) "Zoekt gps" else "Geen gps. Houd je telefoon vrij"
+                        notice = "Geen gps. Houd je telefoon vrij"
                     }
-                    Reading.Away -> notice = "Niet op de baan: gemeten vanaf tee ${model.round?.tee?.label?.lowercase().orEmpty()}"
+                    Reading.Away -> notice = "Niet op de baan: $fromTee"
                 }
-                if (fix != null && reading.origin(tee) != null) {
+                if (fix != null && reading !is Reading.Searching) {
                     val age = Duration.between(fix.time, model.now).seconds
                     if (model.location.isRestarting) notice = "Zoekt je plek opnieuw"
                     else if (age > 10 && reading != Reading.Away) notice = "Laatste meting $age s geleden"
@@ -426,7 +425,8 @@ private fun MapPanel(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (model.showsSimple) Pill("Groot getal", Icons.Back) { onMap(false) }
                 model.target?.let { target ->
-                    val text = measure(model.reading, tee, target)?.takeIf { state.origin != null }?.let { "$it m" } ?: "Geen gps"
+                    val reading = if (state.problem == null) model.reading else Reading.Searching(null)
+                    val text = measure(reading, tee, target)?.let { "$it m" } ?: "Geen gps"
                     FlatButton({ model.target = null }, Modifier.height(48.dp), "$text, verwijder de meting", OverPhoto, Cream) {
                         Row(Modifier.padding(horizontal = 14.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                             Icon(Icons.Close, null, Modifier.size(22.dp))
@@ -583,7 +583,7 @@ private fun Notice(state: Display) {
         val color = if (isLocked) Forest else Cream
         if (isLocked) Icon(Icons.Lock, null, Modifier.size(18.dp), color)
         else if (model.location.isRestarting) Icon(Icons.Refresh, null, Modifier.size(18.dp), color)
-        Text(text, color = color, style = Type.small)
+        Text(text, Modifier.weight(1f, fill = false), color, style = Type.small)
         @Composable fun link(title: String, action: () -> Unit) = Box(Modifier.heightIn(min = 44.dp).clickable(role = Role.Button, onClick = action), Alignment.Center) {
             Text(title, color = color, style = Type.small, fontWeight = FontWeight.Bold, textDecoration = TextDecoration.Underline)
         }

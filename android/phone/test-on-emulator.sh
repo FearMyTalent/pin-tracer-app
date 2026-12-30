@@ -15,7 +15,7 @@ fi
 mkdir -p shots
 
 failed=0
-for name in setUpBagHandicapAndPins playARound useTheMap otherCoursesAndNextHole strokesFromTheWatch leaveARoundOpen; do
+for name in setUpBagHandicapAndPins playARound useTheMap otherCoursesAndNextHole measuresFromTheTeeWithoutGps strokesFromTheWatch leaveARoundOpen; do
   adb shell am instrument -w -e class "nl.golfgps.phone.PlayTest#$name" "$APP.test/androidx.test.runner.AndroidJUnitRunner" | tee uitkomst.txt
   grep -q "OK (1 test)" uitkomst.txt || { failed=1; echo "MISLUKT $name"; adb exec-out screencap -p > "shots/fout-$name.png"; }
   adb shell am force-stop $APP

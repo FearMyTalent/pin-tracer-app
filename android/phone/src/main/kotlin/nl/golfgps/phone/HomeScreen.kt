@@ -106,6 +106,7 @@ fun HomeScreen() {
             }
             NavigationShade()
             HomeBar(tab, barIsSmall, Modifier.align(Alignment.BottomStart)) { if (barIsSmall) barIsSmall = false else tab = it }
+            CloseKeyboard()
         }
 
         model.courses.firstOrNull { it.id == chosen }?.let { course -> StartScreen(course) { chosen = null } }
@@ -123,10 +124,14 @@ fun HomeScreen() {
 
 /** Inhoud van een scherm dat je kunt scrollen. */
 @Composable
-fun PageList(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Column(
-    modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 24.dp),
-    content = content,
-)
+fun PageList(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val scroll = rememberScrollState()
+    CloseKeyboardOnScroll(scroll)
+    Column(
+        modifier.fillMaxSize().verticalScroll(scroll).imePadding().navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 24.dp),
+        content = content,
+    )
+}
 
 /** Zwevende balk onder het beginscherm. Klein tijdens het scrollen: alleen het gekozen tabblad blijft over. */
 @Composable

@@ -51,6 +51,7 @@ object ClubList {
 @Composable
 fun ClubList(scroll: ScrollState, isUnderBar: Boolean = false) {
     val model = LocalModel.current
+    CloseKeyboardOnScroll(scroll)
     Column {
         Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), Alignment.Center) {
             Text(

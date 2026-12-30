@@ -11,6 +11,13 @@ private class Version(val number: String, val date: String, val changes: List<St
 /** Wat er per versie nieuw is. Nieuwe versie: bovenaan toevoegen en versionName in build.gradle.kts ophogen. */
 private val versions = listOf(
     Version(
+        "0.9.1", "30 december 2026", listOf(
+            "Zonder gps meet de app vanaf je tee, net als ver van de baan",
+            "Toetsenbord sluiten kan altijd: met de knop Klaar, of door te scrollen",
+            "Advies welke tee bij je handicap past, bij Mijn handicap en Nieuwe ronde",
+        ),
+    ),
+    Version(
         "0.9", "29 december 2026", listOf(
             "Eerste versie voor Android, met alles uit versie 1.14 op de iPhone",
             "Vijf banen met luchtfoto, bunkers, water en de helling van de greens. De kaart werkt zonder internet",

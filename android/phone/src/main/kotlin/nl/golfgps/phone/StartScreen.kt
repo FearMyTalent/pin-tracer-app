@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import nl.golfgps.core.Course
 import nl.golfgps.core.Loop
 import nl.golfgps.core.Partner
+import nl.golfgps.core.advisedTee
 import nl.golfgps.core.courseHandicap
 
 /** Na de baankeuze: tee en aantal holes. */
@@ -76,6 +77,9 @@ fun StartScreen(course: Course, onClose: () -> Unit) {
             }
             SectionTitle("Van welke tee speel je?")
             Block { TeePicker(course.tees, tee) { model.tee = it } }
+            model.player.advisedTee(course.tees)?.let {
+                SmallPrint("Advies bij handicap ${handicapText(model.player.handicap!!)}: tee ${it.label.lowercase()}")
+            }
             if (model.player.handicap != null && handicap(null) == null) {
                 SmallPrint("Voor deze tee heeft de app geen handicaptabel van de club. Je krijgt dan geen Stablefordpunten.")
             }
@@ -159,7 +163,7 @@ private fun PartnerScreen(partner: Partner, course: Course, onClose: () -> Unit,
             Block { Field(draft.name, { draft = draft.copy(name = it) }, Modifier.fillMaxWidth().padding(16.dp).semantics { contentDescription = "Naam" }, "Naam") }
             SectionTitle("Tee")
             Block { TeePicker(course.tees, draft.tee) { draft = draft.copy(tee = it) } }
-            HandicapFields(draft.player, "Handicap, als je punten wilt") { draft = draft.copy(player = it) }
+            HandicapFields(draft.player, "Handicap, als je punten wilt", course.tees) { draft = draft.copy(player = it) }
         }
     }
 }

@@ -33,6 +33,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import nl.golfgps.core.Gender
 import nl.golfgps.core.Player
+import nl.golfgps.core.Tee
+import nl.golfgps.core.advisedTee
 
 /** Invulvak zonder rand, donkergroen op crème. */
 @Composable
@@ -55,7 +57,7 @@ fun Field(
 
 /** Handicap en tabel, voor jezelf of een medespeler. Een keer invullen: de app rekent er per baan en tee de baanhandicap mee uit. */
 @Composable
-fun HandicapFields(player: Player, title: String, onChange: (Player) -> Unit) {
+fun HandicapFields(player: Player, title: String, tees: List<Tee> = Tee.entries, onChange: (Player) -> Unit) {
     var text by remember { mutableStateOf(player.handicap?.let(::handicapText).orEmpty()) }
     SectionTitle(title)
     Block {
@@ -71,6 +73,7 @@ fun HandicapFields(player: Player, title: String, onChange: (Player) -> Unit) {
             Text("Vul een getal in van 0 tot en met 54, bijvoorbeeld 18,4.", Modifier.padding(16.dp, 0.dp, 16.dp, 12.dp), Color(0.75f, 0.1f, 0.1f))
         }
     }
+    player.advisedTee(tees)?.let { SmallPrint("Advies: speel van tee ${it.label.lowercase()}") }
     SectionTitle("Handicaptabel")
     Block {
         for (gender in Gender.entries) {
