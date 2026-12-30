@@ -91,6 +91,9 @@ jobs:
           shot kaart 51.495807,5.405653 -demoHole 6 -demoCard YES
           shot info 51.495807,5.405653 -demoHole 6 -demoInfo YES
           shot clubs 51.495807,5.405653 -demoHole 6 -demoClubs YES
+          shot gemeten 51.495807,5.405653 -demoHole 6 -demoShots YES -measuresShots YES
+          shot gemetensimpel 51.495807,5.405653 -demoHole 6 -demoShots YES -measuresShots YES -showsSimple YES
+          shot tasgemeten 51.495807,5.405653 -demoHole 6 -demoShots YES -measuresShots YES -demoClubs YES
           shot hindernissen 51.491289,5.409513 -demoHole 1 -showsHazards YES
           shot wedstrijd 51.490796,5.413768 -demoHole 13 -showsHazards YES -showsClubs NO
           xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large

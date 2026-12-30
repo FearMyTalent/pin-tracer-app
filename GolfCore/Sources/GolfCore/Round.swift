@@ -19,6 +19,25 @@ public struct Score: Equatable, Sendable {
 /// Soort slag. Elke soort telt als één slag voor de score.
 public enum StrokeKind: String, Codable, Sendable { case plain, penalty, chip, putt }
 
+/// Waar je stond bij een slag. Zonder club is het alleen het einde van de vorige slag.
+public struct Mark: Codable, Equatable, Sendable {
+    public let place: Coordinate
+    public fileprivate(set) var club: String?
+    public init(place: Coordinate, club: String?) {
+        self.place = place
+        self.club = club
+    }
+}
+
+/// Een gemeten slag: van de plek van deze slag tot de plek van de volgende op dezelfde hole.
+public struct Shot: Hashable, Sendable {
+    /// Begin van de ronde, om de slag terug te vinden.
+    public let startedOn: Date
+    public let hole, index: Int
+    public let club: String
+    public let meters: Int
+}
+
 /// Een medespeler, met een eigen tee en handicap.
 public struct Partner: Codable, Equatable, Identifiable, Sendable {
     public let id: UUID
@@ -53,6 +72,8 @@ public struct Round: Codable, Equatable, Sendable {
     private var mates: [Partner]?
     /// Soort van de eerste slagen per hole, in volgorde. Slagen daarna zijn gewoon.
     private var kinds: [Int: [StrokeKind]]?
+    /// Plek bij je eigen slagen per hole, in volgorde. `nil` bij een strafslag of zonder goede gps: dan is er niets te meten.
+    private var marks: [Int: [Mark?]]?
 
     /// `isFull`: 18 holes, te beginnen met deze helft.
     public init(course: String, loop: Loop, isFull: Bool = false, tee: Tee, player: Player? = nil, partners: [Partner] = [], on date: Date) {
@@ -76,6 +97,7 @@ public struct Round: Codable, Equatable, Sendable {
             own.player = partners[seat - 1].player
             own.strokes = partners[seat - 1].strokes
             own.kinds = partners[seat - 1].kinds
+            own.marks = nil
         }
         return own
     }
@@ -122,6 +144,58 @@ public struct Round: Codable, Equatable, Sendable {
         if let known = round(of: seat).kinds?[hole], known.count > count {
             setKinds(Array(known.prefix(max(0, count))), for: seat)
         }
+        if seat == 0, let known = marks?[hole], known.count > count { setMarks(Array(known.prefix(max(0, count))), onHole: hole) }
+    }
+
+    private mutating func setMarks(_ new: [Mark?], onHole hole: Int) {
+        var all = marks ?? [:]
+        all[hole] = new.isEmpty ? nil : new
+        marks = all
+    }
+
+    /// De plek bij je laatste slag op deze hole.
+    public var lastMark: Mark? {
+        guard let count = strokes[hole], let known = marks?[hole], known.count == count else { return nil }
+        return known[count - 1]
+    }
+
+    /// Je sloeg je laatste slag met een andere club.
+    public mutating func chooseClub(_ name: String) {
+        if let lastMark { mark(Mark(place: lastMark.place, club: name)) }
+    }
+
+    /// Onthoudt waar je stond bij je laatste slag op deze hole.
+    public mutating func mark(_ mark: Mark) {
+        guard let count = strokes[hole] else { return }
+        let known = marks?[hole] ?? []
+        setMarks(Array(known.prefix(count - 1)) + Array(repeating: nil, count: max(0, count - 1 - known.count)) + [mark], onHole: hole)
+    }
+
+    /// Alles wat gemeten is, ook missers. Onder de 20 meter is het geen slag: dan tikte je twee keer op dezelfde plek.
+    public var shots: [Shot] {
+        (marks ?? [:]).sorted { $0.key < $1.key }.flatMap { hole, marks in
+            zip(marks, marks.dropFirst()).enumerated().compactMap { index, pair -> Shot? in
+                guard let start = pair.0, let end = pair.1, let club = start.club else { return nil }
+                let meters = Int(distance(start.place, end.place).rounded())
+                return meters < 20 ? nil : Shot(startedOn: startedOn, hole: hole, index: index, club: club, meters: meters)
+            }
+        }
+    }
+
+    /// Je laatste slag op deze hole was geen strafslag, chip of putt.
+    public var lastStrokeIsPlain: Bool {
+        let index = (strokes[hole] ?? 0) - 1, known = kinds?[hole] ?? []
+        return !known.indices.contains(index) || known[index] == .plain
+    }
+
+    /// De slag die eindigde waar je nu slaat.
+    public var lastShot: Shot? { shots.first { $0.hole == hole && $0.index == (strokes[hole] ?? 0) - 2 } }
+
+    /// De slag telt niet meer mee voor je afstanden. Je score blijft gelijk.
+    public mutating func forget(_ shot: Shot) {
+        guard shot.startedOn == startedOn, var known = marks?[shot.hole], known.indices.contains(shot.index) else { return }
+        known[shot.index]?.club = nil
+        setMarks(known, onHole: shot.hole)
     }
 
     private mutating func setKinds(_ new: [StrokeKind], for seat: Int) {

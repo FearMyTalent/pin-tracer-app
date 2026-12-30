@@ -13,6 +13,7 @@ struct InfoScreen: View {
     @AppStorage("showsSlope") private var showsSlope = true
     @AppStorage("showsPenalties") private var showsPenalties = true
     @AppStorage("showsPutts") private var showsPutts = false
+    @AppStorage("measuresShots") private var measuresShots = false
     @AppStorage("showsSimple") private var showsSimple = false
 
     var body: some View {
@@ -59,9 +60,16 @@ struct InfoScreen: View {
                 }
                 .creamRows()
                 Section {
+                    Toggle("Slagen meten", isOn: $measuresShots)
+                } footer: {
+                    Text("Tik op + waar je slaat, voordat je wegloopt. Bij je volgende + zie je hoe ver je vorige slag ging. In Mijn tas staat na 5 slagen je echte afstand per club.").smallPrint()
+                }
+                .creamRows()
+                Section {
                     Text("De afstand geldt vanaf je telefoon, niet vanaf de bal. Loop na je slag naar je bal: de app meet elke seconde opnieuw.")
                     Text("De app ziet niet dat je slaat. Tik zelf op + bij elke slag.")
                     Text("Bal in het water? Tik op + voor je slag en op Strafslag voor de straf. Min haalt weg wat je als laatste hebt ingevoerd.")
+                    Text("Slagen meten gaat uit van de club van het advies. Sloeg je een andere? Tik op de gouden knop met de club. Je slag naar de green telt alleen mee als je daar bij je bal je eerste putt aantikt. Missers en slagen met een strafslag ertussen tellen niet mee.")
                     Text("Veeg over het witte vlak naar de vorige of volgende hole. Tik op het holenummer voor alle holes.")
                     Text("Houd + ingedrukt om par in te vullen, of een slag met strafslag. Houd op het beginscherm een baan ingedrukt om meteen te beginnen.")
                     Text("Tik op de kaart om te meten hoe ver iets is. Tik op het witte richtpunt om de meting weg te halen.")

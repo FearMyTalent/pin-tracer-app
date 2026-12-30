@@ -68,3 +68,25 @@ public struct Bag: Codable, Equatable, Sendable {
     public mutating func add(_ name: String) { if !isFull { clubs.insert(name) } }
     public mutating func toggle(_ name: String) { if clubs.remove(name) == nil { add(name) } }
 }
+
+/// Hoe ver je een club echt slaat, uit je gemeten slagen.
+public struct Learned: Equatable, Sendable {
+    /// Zoveel slagen zijn nodig voor een afstand.
+    public static let needed = 5
+    /// Alleen de slagen die meetellen, nieuwste eerst.
+    public let shots: [Shot]
+
+    /// `filledIn`: wat de speler zelf heeft ingevuld. Korter dan de helft daarvan is een misser.
+    public init(_ newestFirst: [Shot], filledIn: Int?) {
+        shots = Array(newestFirst.filter { Self.counts($0, filledIn: filledIn) }.prefix(20))
+    }
+
+    public static func counts(_ shot: Shot, filledIn: Int?) -> Bool { shot.meters * 2 >= filledIn ?? 0 }
+
+    /// De middelste slag, zodat een uitschieter weinig uitmaakt.
+    public var meters: Int? {
+        guard shots.count >= Self.needed else { return nil }
+        let sorted = shots.map(\.meters).sorted(), half = sorted.count / 2
+        return sorted.count % 2 == 1 ? sorted[half] : Int((Double(sorted[half - 1] + sorted[half]) / 2).rounded())
+    }
+}

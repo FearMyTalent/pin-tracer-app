@@ -16,6 +16,7 @@ struct HoleScreen: View {
     @AppStorage("showsSlope") private var showsSlope = true
     @AppStorage("showsPenalties") private var showsPenalties = true
     @AppStorage("showsPutts") private var showsPutts = false
+    @AppStorage("measuresShots") private var measuresShots = false
     /// De clublijst op de kaart is uitgeklapt. Bij elke hole begint hij weer dicht.
     @State private var opensClubs = UserDefaults.standard.bool(forKey: "demoOpenClubs")
     /// Alleen het getal, de slagen en de scorekaart.
@@ -200,6 +201,7 @@ struct HoleScreen: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(state.toFlag == nil ? "Midden green" : "Vlag") \(state.toGo) meter")
+            shotBar(on: state.hole).padding(.bottom, 8)
             // Houdt altijd plek, anders verspringt het getal.
             noticeBar(state.notice ?? " ", state).opacity(state.notice == nil ? 0 : 1).accessibilityHidden(state.notice == nil)
         }
@@ -309,6 +311,7 @@ struct HoleScreen: View {
                 // Boven de knoppen, zodat die blijven staan als er een melding bij komt.
                 if !state.isStale, let advice, let avoided = advice.avoided { warning(advice, avoided) }
                 if let notice = state.notice { noticeBar(notice, state) }
+                shotBar(on: hole)
                 HStack {
                     if showsSlope { slopeLegend }
                     Spacer(minLength: 0)
@@ -434,6 +437,45 @@ struct HoleScreen: View {
         .foregroundStyle(model.spot == nil ? Color.cream : Color.forest)
         .background(model.spot == nil ? Color.overPhoto : Color.photoGold, in: .capsule)
         .frame(maxWidth: .infinity)
+    }
+
+    /// Na een slag van jezelf: hoe ver de vorige ging, en met welke club je nu slaat.
+    @ViewBuilder private func shotBar(on hole: Hole) -> some View {
+        let count = round.strokes[round.hole] ?? 0, mark = round.lastMark
+        if measuresShots, seat == 0, count > 0, mark != nil || model.waitsSince != nil || model.missedPlace {
+            HStack {
+                Group {
+                    if model.waitsSince != nil {
+                        Text("Slag \(count): zoekt gps")
+                    } else if model.missedPlace {
+                        Text("Slag \(count) niet gemeten: geen goede gps")
+                    } else if let shot = round.lastShot {
+                        let meters = Text("\(shot.meters) m").font(.title3.bold())
+                        if Learned.counts(shot, filledIn: model.clubMeters[shot.club]) {
+                            Text("Vorige slag \(meters) met \(shot.club)")
+                        } else {
+                            Text("Vorige slag \(meters), telt niet mee")
+                        }
+                    } else {
+                        Text("Slag \(count)")
+                    }
+                }
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                Spacer(minLength: 8)
+                // Op de green sla je geen afstand meer.
+                if let mark, round.lastStrokeIsPlain, !contains(hole.green, mark.place) {
+                    ClubPicker(clubs: model.bagClubs, club: mark.club) { model.round?.chooseClub($0) }
+                        .equatable()
+                }
+            }
+            .font(.callout.weight(.medium))
+            .padding(.leading, 18)
+            .padding(.trailing, 5)
+            .frame(minHeight: 54)
+            .background(Color.overPhoto, in: .capsule)
+        }
     }
 
     private func distances(_ state: Display, _ hole: Hole, _ advice: Club?) -> some View {
@@ -582,7 +624,7 @@ struct HoleScreen: View {
                 }
             }
             Spacer()
-            Button { model.round?.removeStroke(for: seat) } label: { CounterIcon(symbol: "minus") }
+            Button { model.removeStroke(for: seat) } label: { CounterIcon(symbol: "minus") }
                 .accessibilityLabel("Slag eraf")
                 .disabled(strokes == nil)
             Text(strokes.map { "\($0)" } ?? "–")
@@ -608,7 +650,7 @@ struct HoleScreen: View {
         return HStack(spacing: 8) {
             ForEach(kinds, id: \.name) { name, kind in
                 let count = own.count(kind, onHole: round.hole)
-                Button { model.round?.addStroke(kind, for: seat) } label: {
+                Button { model.addStroke(kind, for: seat) } label: {
                     HStack(spacing: 6) {
                         Text(name).lineLimit(1).minimumScaleFactor(0.6)
                         if count > 0 { Text("\(count)").font(.title3.bold()).monospacedDigit() }
@@ -693,6 +735,36 @@ private struct MoreMenu: View, Equatable {
     }
 }
 
+/// De club van je laatste slag. Vergelijkbaar om dezelfde reden als `MoreMenu`.
+private struct ClubPicker: View, Equatable {
+    let clubs: [String]
+    let club: String?
+    let choose: (String) -> Void
+
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.clubs == b.clubs && a.club == b.club }
+
+    var body: some View {
+        Menu {
+            ForEach(clubs, id: \.self) { name in
+                Button { choose(name) } label: {
+                    if name == club { Label(name, systemImage: "checkmark") } else { Text(name) }
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Text(club ?? "Club").font(.headline)
+                Image(systemName: "chevron.up.chevron.down").font(.caption.bold())
+            }
+            .foregroundStyle(Color.forest)
+            .padding(.horizontal, 16)
+            .frame(minWidth: 72, minHeight: 44)
+            .background(Color.photoGold, in: .capsule)
+        }
+        .menuOrder(.fixed)
+        .accessibilityLabel(club.map { "Club van deze slag: \($0)" } ?? "Kies de club van deze slag")
+    }
+}
+
 private struct CounterIcon: View {
     let symbol: String
     /// Bij elke verandering veert het teken.
@@ -717,7 +789,7 @@ private struct PlusButton: View {
 
     var body: some View {
         Button {
-            model.round?.addStroke(for: seat)
+            model.addStroke(for: seat)
             taps += 1
         } label: {
             CounterIcon(symbol: "plus", taps: taps)
@@ -725,10 +797,10 @@ private struct PlusButton: View {
         .accessibilityLabel("Slag erbij")
         .contentShape(.contextMenuPreview, .rect(cornerRadius: 16))
         .contextMenu {
-            Button("Par (\(par) slagen)") { model.round?.setStrokes(par, for: seat) }
+            Button("Par (\(par) slagen)") { model.setStrokes(par, for: seat) }
             Button("Slag met strafslag (+2)") {
-                model.round?.addStroke(for: seat)
-                model.round?.addStroke(.penalty, for: seat)
+                model.addStroke(for: seat)
+                model.addStroke(.penalty, for: seat)
             }
         }
     }
@@ -826,6 +898,7 @@ private struct HoleDrawer: View {
 /// Wat het scherm toont bij de huidige GPS-toestand.
 @MainActor
 private struct Display {
+    let hole: Hole
     /// De speler, of de gekozen tee zolang de app niet weet waar die is.
     let origin: Coordinate
     var isStale = false
@@ -871,6 +944,7 @@ private struct Display {
                 }
             }
         }
+        self.hole = hole
         self.origin = origin
         green = greenDistances(from: origin, green: hole.green)
         toFlag = model.flag.map { Int(distance(origin, $0).rounded()) }

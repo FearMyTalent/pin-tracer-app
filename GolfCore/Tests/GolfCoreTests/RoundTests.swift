@@ -160,6 +160,59 @@ import GolfCore
         #expect(round.round(of: 1).strokes.isEmpty && round.round(of: 1).count(.penalty) == 0)
     }
 
+    /// Zoveel meter naar het noorden vanaf een punt op de baan.
+    private func north(_ meters: Double) -> Coordinate { Coordinate(lat: 51.49 + meters / 111_195, lon: 5.41) }
+
+    @Test func shotsRunFromStrokeToStroke() throws {
+        var round = Round(course: "best-golf", loop: .a, tee: .yellow, partners: [Partner(name: "Jan")], on: noon)
+        func play(_ kind: StrokeKind = .plain, at meters: Double?, _ club: String?) {
+            round.addStroke(kind)
+            if let meters { round.mark(Mark(place: north(meters), club: club)) }
+        }
+        play(at: 0, "D")
+        #expect(round.lastMark?.club == "D" && round.lastShot == nil && round.shots.isEmpty)
+        play(at: 187, "6i")
+        #expect(round.lastShot?.club == "D" && round.lastShot?.meters == 187)
+        // Andere club gekozen: de meters van de vorige slag blijven.
+        round.chooseClub("7i")
+        // Een slag van een medespeler verandert niets.
+        round.addStroke(for: 1)
+        #expect(round.lastShot?.meters == 187 && round.round(of: 1).shots.isEmpty)
+        // Een putt eindigt de slag naar de green, maar begint er geen.
+        play(.putt, at: 300, nil)
+        play(.putt, at: 330, nil)
+        #expect(round.shots.map(\.club) == ["D", "7i"] && round.shots.map(\.meters) == [187, 113] && round.lastShot == nil)
+        // Min haalt ook de plek weg.
+        for _ in 1...3 { round.removeStroke() }
+        #expect(round.shots.isEmpty && round.lastMark?.club == "D")
+
+        // Na een strafslag, een slag zonder gps of een andere hole begint het opnieuw.
+        round.addStroke(.penalty)
+        #expect(round.lastMark == nil)
+        play(at: 150, "7i")
+        play(at: nil, nil)
+        play(at: 250, "9i")
+        #expect(round.shots.isEmpty && round.lastMark?.club == "9i")
+        round.forward()
+        play(at: 400, "D")
+        // Twee keer tikken op dezelfde plek is geen slag.
+        play(at: 405, "D")
+        play(at: 600, nil)
+        #expect(round.shots.map(\.meters) == [195])
+
+        round = try JSONDecoder().decode(Round.self, from: JSONEncoder().encode(round))
+        let shot = try #require(round.shots.first)
+        #expect(shot.hole == 2 && shot.index == 1 && shot.startedOn == noon)
+        round.forget(shot)
+        #expect(round.shots.isEmpty && round.strokes == [1: 5, 2: 3])
+        // Vergeten mag niet doorwerken in een andere ronde.
+        var other = Round(course: "best-golf", loop: .a, tee: .yellow, on: noon.addingTimeInterval(60))
+        other.addStroke()
+        other.mark(Mark(place: north(0), club: "D"))
+        other.forget(shot)
+        #expect(other.lastMark?.club == "D")
+    }
+
     @Test func nextHoleFollowsThePlayingOrder() {
         var round = Round(course: "best-golf", loop: .b, isFull: true, tee: .yellow, on: noon)
         #expect(round.nextHole == 11)

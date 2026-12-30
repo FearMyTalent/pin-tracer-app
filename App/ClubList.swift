@@ -4,6 +4,9 @@ import SwiftUI
 /// De tas: welke clubs gaan mee, en hoe ver slaat de speler ze.
 struct ClubList: View {
     @Environment(AppModel.self) private var model
+    @AppStorage("measuresShots") private var measuresShots = false
+    /// Van deze club staan de gemeten slagen open.
+    @State private var opened: String?
 
     static let all: [(short: String, name: String)] = [
         ("D", "Driver"), ("3w", "Hout 3"), ("5w", "Hout 5"), ("7w", "Hout 7"),
@@ -18,6 +21,7 @@ struct ClubList: View {
     ]
 
     var body: some View {
+        let learned = measuresShots ? model.learned : [:]
         List {
             Section {} footer: {
                 Text("Tik op een club om hem in je tas te doen of eruit te halen. Vul in hoe ver je hem ongeveer slaat. Je mag 14 clubs mee de baan op, met de putter erbij.").smallPrint()
@@ -64,6 +68,9 @@ struct ClubList: View {
                                 Text("m")
                             }
                         }
+                        // Deze regel hoort bij de club erboven.
+                        .listRowSeparator(learned[club.short]?.shots.isEmpty == false ? .hidden : .automatic, edges: .bottom)
+                        if let learned = learned[club.short], !learned.shots.isEmpty { measuredRow(club.short, learned) }
                     }
                 } header: {
                     SectionTitle(group.title)
@@ -86,5 +93,68 @@ struct ClubList: View {
         .navigationTitle("Mijn tas")
         .navigationBarTitleDisplayMode(.inline)
         .closesKeyboard()
+        .navigationDestination(item: $opened) { ShotList(club: $0) }
+    }
+
+    private func measuredRow(_ club: String, _ learned: Learned) -> some View {
+        let count = learned.shots.count, shots = count == 1 ? "1 slag" : "\(count) slagen"
+        return HStack {
+            Button { opened = club } label: {
+                HStack(spacing: 6) {
+                    if let meters = learned.meters {
+                        Text("\(Text("\(meters) m").bold()) gemeten, \(shots)")
+                    } else {
+                        Text("\(shots) gemeten, afstand vanaf \(Learned.needed)")
+                    }
+                    Image(systemName: "chevron.right").font(.caption.bold()).accessibilityHidden(true)
+                }
+                .font(.subheadline)
+                .frame(minHeight: 44)
+                .contentShape(.rect)
+            }
+            .accessibilityHint("Toont je gemeten slagen")
+            Spacer(minLength: 8)
+            if let meters = learned.meters, meters != model.clubMeters[club] {
+                Button { model.clubMeters[club] = meters } label: {
+                    Text("Neem over").font(.subheadline.bold())
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 40)
+                        .background(Color.gold, in: .capsule)
+                }
+                .accessibilityLabel("Neem \(meters) meter over voor \(club)")
+            }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// De slagen waar de gemeten afstand van een club uit komt. Een foute kun je weghalen.
+private struct ShotList: View {
+    @Environment(AppModel.self) private var model
+    let club: String
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(model.learned[club]?.shots ?? [], id: \.self) { shot in
+                    HStack {
+                        Text("\(shot.meters) m").font(.title3.bold()).monospacedDigit()
+                        Spacer()
+                        Text("Hole \(shot.hole), \(Text(shot.startedOn, format: .dateTime.day().month()))")
+                        Button { model.forget(shot) } label: {
+                            Image(systemName: "trash").frame(width: 44, height: 44).contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Verwijder \(shot.meters) meter op hole \(shot.hole)")
+                    }
+                }
+            } footer: {
+                Text("De afstand is de middelste van je laatste 20 slagen. Weghalen verandert je score niet.").smallPrint()
+            }
+            .creamRows()
+        }
+        .forestList()
+        .navigationTitle(ClubList.all.first { $0.short == club }?.name ?? club)
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

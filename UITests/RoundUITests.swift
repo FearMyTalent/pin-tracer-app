@@ -342,6 +342,41 @@ final class RoundUITests: XCTestCase {
         expect(toGreen)
         XCTAssertEqual(toGreen.label, byGPS)
 
+        // Slagen meten: de eerste slag vanaf de gps, de tweede vanaf een vastgezette plek verderop.
+        choose("Instellingen")
+        let measures = app.switches["Slagen meten"]
+        scroll(to: measures)
+        tap(measures.switches.firstMatch)
+        try shot("meetknop")
+        tap(app.buttons["Sluit"])
+        XCTAssertFalse(button("Club van deze slag").exists)
+        tap(app.buttons["Slag erbij"])
+        expect(app.staticTexts["Slag 2"])
+        expect(app.buttons["Club van deze slag: 7i"])
+        place.doubleTap()
+        expect(app.staticTexts["Plek vastgezet"])
+        tap(app.buttons["Slag erbij"])
+        let shotText = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "Vorige slag [0-9]+ m met 7i")).firstMatch
+        expect(shotText)
+        try shot("slagmeten")
+        tap(app.buttons["Clubs"])
+        let measuredClub = button("1 slag gemeten, afstand vanaf 5")
+        for _ in 0..<5 where !measuredClub.isHittable { app.swipeUp() }
+        try shot("tasmeten")
+        tap(measuredClub)
+        let forget = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Verwijder ")).firstMatch
+        expect(forget)
+        try shot("slagenlijst")
+        tap(forget)
+        XCTAssertTrue(forget.waitForNonExistence(timeout: 5))
+        app.navigationBars["IJzer 7"].buttons.firstMatch.tap()
+        XCTAssertTrue(measuredClub.waitForNonExistence(timeout: 5))
+        tap(app.buttons["Sluit"])
+        XCTAssertTrue(shotText.waitForNonExistence(timeout: 5))
+        for _ in 1...2 { tap(app.buttons["Slag eraf"]) }
+        expect(button("Totaal 3"))
+        tap(app.buttons["Losmaken"])
+
         // Clublijst weer dicht en open.
         tap(app.buttons["Clublijst inklappen"])
         XCTAssertTrue(button("7i, 140 meter").waitForNonExistence(timeout: 5))

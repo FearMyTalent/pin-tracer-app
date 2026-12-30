@@ -48,11 +48,17 @@ final class AppModel {
     /// De speler staat bij de volgende tee: vraag of hij verder wil.
     private(set) var asksForNextHole = false
     @ObservationIgnored private var wasAtGreen = false
+    /// De laatste slag wacht op een goede plek, sinds dit moment.
+    private(set) var waitsSince: Date?
+    @ObservationIgnored private var waitsWithClub = false
+    /// Er kwam geen goede plek voor de laatste slag.
+    private(set) var missedPlace = false
     /// Holes waar de speler niet verder wilde: daar vraagt de app het niet nog een keer.
     @ObservationIgnored private var stays: Set<Int> = []
 
     init() {
         // De baanbestanden zitten in de app en zijn getest: zonder die bestanden is er geen app.
+        UserDefaults.standard.register(defaults: ["showsClubs": true, "showsWind": true])
         courses = ["best-golf", "the-duke", "haverleij", "loonsche-duynen", "bonte-bij"].map {
             try! Course(geoJSON: Data(contentsOf: Bundle.main.url(forResource: $0, withExtension: "geojson")!))
         }
@@ -131,6 +137,67 @@ final class AppModel {
         closeUp = false
         wasAtGreen = false
         asksForNextHole = false
+        stopWaiting()
+    }
+
+    /// Telt een slag. Met "Slagen meten" aan onthoudt de ronde ook waar je staat, en bij een gewone slag met welke club.
+    func addStroke(_ kind: StrokeKind = .plain, for seat: Int) {
+        round?.addStroke(kind, for: seat)
+        guard seat == 0 else { return }
+        stopWaiting()
+        guard kind != .penalty, UserDefaults.standard.bool(forKey: "measuresShots") else { return }
+        waitsSince = Date()
+        waitsWithClub = kind == .plain
+        placeStroke()
+    }
+
+    func removeStroke(for seat: Int) {
+        round?.removeStroke(for: seat)
+        if seat == 0 { stopWaiting() }
+    }
+
+    func setStrokes(_ count: Int, for seat: Int) {
+        round?.setStrokes(count, for: seat)
+        if seat == 0 { stopWaiting() }
+    }
+
+    private func stopWaiting() {
+        waitsSince = nil
+        missedPlace = false
+    }
+
+    /// Een iPhone die net uit je zak komt, heeft eerst een oude plek. Daarom wacht een slag tot 10 seconden op een nieuwe.
+    private func placeStroke() {
+        guard let since = waitsSince, let hole else { return }
+        switch reading {
+        case .good(let place), .approximate(let place, _):
+            guard spot != nil || location.fix.map({ $0.time > since.addingTimeInterval(-5) }) == true else { break }
+            waitsSince = nil
+            round?.mark(Mark(place: place, club: waitsWithClub ? advisedClub(from: place, on: hole) : nil))
+            return
+        default: break
+        }
+        if Date().timeIntervalSince(since) > 10 {
+            waitsSince = nil
+            missedPlace = true
+        }
+    }
+
+    private func advisedClub(from place: Coordinate, on hole: Hole) -> String? {
+        guard UserDefaults.standard.bool(forKey: "showsClubs") else { return nil }
+        let wind = UserDefaults.standard.bool(forKey: "showsWind") ? weather.wind(on: course, now: now) : nil
+        return advice(from: place, hole: hole, clubs: clubs, wind: wind, flag: flag)?.club.name
+    }
+
+    /// Je gemeten slagen per club.
+    var learned: [String: Learned] {
+        let newestFirst = ((round.map { [$0] } ?? []) + history).flatMap { $0.shots.reversed() }
+        return Dictionary(uniqueKeysWithValues: Dictionary(grouping: newestFirst, by: \.club).map { ($0, Learned($1, filledIn: clubMeters[$0])) })
+    }
+
+    func forget(_ shot: Shot) {
+        if round?.startedOn == shot.startedOn { round?.forget(shot) }
+        for index in history.indices where history[index].startedOn == shot.startedOn { history[index].forget(shot) }
     }
 
     func stay() {
@@ -184,6 +251,7 @@ final class AppModel {
     func tick() {
         now = Date()
         if let round, !round.isCurrent(on: now, calendar: .current) { finish() }
+        placeStroke()
         lookForNextTee()
     }
 
@@ -196,6 +264,11 @@ final class AppModel {
             clubMeters[club.short].flatMap { bag.clubs.contains(club.short) && (1...400).contains($0) ? Club(name: club.short, meters: $0) : nil }
         }
         .sorted { $0.meters > $1.meters }
+    }
+    /// Clubs om uit te kiezen na een slag, ook zonder ingevulde afstand. Is de tas leeg, dan alle clubs.
+    var bagClubs: [String] {
+        let all = ClubList.all.map(\.short).filter { $0 != "P" }, own = all.filter(bag.clubs.contains)
+        return own.isEmpty ? all : own
     }
     var reading: Reading { spot.map(Reading.good) ?? GolfCore.reading(fix: location.fix, now: now, course: course) }
 
@@ -242,6 +315,27 @@ final class AppModel {
             }
         }
         history = [demo]
+        if UserDefaults.standard.bool(forKey: "demoShots") {
+            // Zes gemeten slagen met de driver, drie met de 7i, en op deze hole de tweede slag.
+            var measured = Round(course: played.id, loop: .a, tee: .yellow, on: now.addingTimeInterval(-7 * 86_400))
+            let start = played.holes[0].green[0]
+            func place(_ meters: Double) -> Coordinate { Coordinate(lat: start.lat + meters / 111_195, lon: start.lon) }
+            for (index, meters) in [184.0, 187, 191, 203, 176, 187].enumerated() {
+                measured.select(hole: index + 1)
+                let marks: [(Double, String?)] = [(0, "D"), (meters, index < 3 ? "7i" : nil), (meters + 131, nil)]
+                for (at, club) in marks {
+                    measured.addStroke()
+                    measured.mark(Mark(place: place(at), club: club))
+                }
+            }
+            history.append(measured)
+            demo.setStrokes(0)
+            // De plek waar app.yml de telefoon op hole 6 zet.
+            for (at, club) in [(played.holes[last - 1].line[0], "D"), (Coordinate(lat: 51.495807, lon: 5.405653), "6i")] {
+                demo.addStroke()
+                demo.mark(Mark(place: at, club: club))
+            }
+        }
         round = UserDefaults.standard.bool(forKey: "demoStart") ? nil : demo
         isPlaying = round != nil
         closeUp = UserDefaults.standard.bool(forKey: "demoGreen")

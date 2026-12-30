@@ -32,7 +32,8 @@ struct PartnerScreen: View {
             }
             .forestList()
             .closesKeyboard()
-            .navigationTitle("Medespeler")
+            // Kort: tijdens het typen staan er drie knoppen naast.
+            .navigationTitle("Speler")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Annuleer") { dismiss() } }
