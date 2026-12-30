@@ -172,6 +172,52 @@ class RoundTest {
         measureAt(place, "Vlag ${Math.round(distance(place, flag))} meter")
     }
 
+    @Test fun slagenMeten() {
+        useFakeGps()
+        rule.onNodeWithText("De Haverleij").performClick()
+        rule.onNodeWithText("start op hole 1").performClick()
+        val hole = model.hole!!
+        val before = model.phone
+        rule.runOnUiThread { model.receive(Packet(before.copy(measuresShots = true), model.rounds)) }
+        fun middle(place: Coordinate) = "Midden green ${greenDistances(place, hole.green).middle} meter"
+        val first = hole.before(290.0)
+        val second = hole.before(110.0)
+        measureAt(first, middle(first))
+        swipe(up = true)
+        tap("Slag erbij")
+        rule.onNodeWithContentDescription("Club van deze slag: D").assertIsDisplayed()
+        shot("15-eerste-slag")
+        swipe(up = false)
+        measureAt(second, middle(second))
+        swipe(up = true)
+        tap("Slag erbij")
+        rule.onNodeWithText("180 m met D").assertIsDisplayed()
+        shot("16-tweede-slag")
+        val club = model.lastMark!!.club!!
+        tap("Club van deze slag: $club")
+        rule.onNodeWithText("Welke club?").assertExists()
+        shot("17-club-kiezen")
+        rule.onNodeWithText("8i").performClick()
+        // Terug bij je slagen, niet bij de afstand.
+        rule.onNodeWithContentDescription("Club van deze slag: 8i").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Slagen: 2").assertIsDisplayed()
+        assertEquals("8i", model.round?.mark(1, 1)?.club)
+        // Terugvegen uit de lijst laat de club zoals hij was.
+        tap("Club van deze slag: 8i")
+        rule.onRoot().performTouchInput { swipeRight(startX = width * 0.1f, durationMillis = 200) }
+        rule.waitUntil("Komt niet terug bij de slagen", 5_000) { rule.onAllNodesWithContentDescription("Slagen: 2").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals("8i", model.round?.mark(1, 1)?.club)
+        // Zonder gps: de slag telt wel, de plek niet.
+        Thread.sleep(6_000)
+        tap("Slag erbij")
+        rule.onNodeWithText("zoekt gps").assertIsDisplayed()
+        shot("18-slag-zoekt-gps")
+        rule.waitUntil("Blijft zoeken", 25_000) { rule.onAllNodes(hasText("niet gemeten")).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithContentDescription("Slagen: 3").assertIsDisplayed()
+        shot("19-niet-gemeten")
+        rule.runOnUiThread { model.receive(Packet(before, model.rounds)) }
+    }
+
     @Test fun terugvegen() {
         rule.onNodeWithText("De Haverleij").performClick()
         rule.onNodeWithText("Nieuwe ronde").assertIsDisplayed()
@@ -223,19 +269,19 @@ class RoundTest {
         val mine = model.rounds.first()
         val theirs = mine.updated(mine.round.select(2).setStrokes(4), System.currentTimeMillis())
         val client = Wearable.getDataClient(rule.activity)
-        val bytes = Model.json.encodeToString(Packet(model.phone, listOf(theirs))).toByteArray()
+        val bytes = Packet(model.phone, listOf(theirs)).encode()
         Tasks.await(client.putDataItem(PutDataRequest.create(PhoneLink.FROM_PHONE).setData(bytes).setUrgent()), 20, TimeUnit.SECONDS)
         rule.waitUntil("Slagen van de telefoon komen niet aan", 20_000) { model.round?.strokes == mapOf(1 to 1, 2 to 4) }
         // En terug: de telefoon kan lezen wat het horloge heeft.
         rule.waitUntil("Het horloge stuurt niets", 20_000) {
             val items = Tasks.await(client.getDataItems(Uri.parse("wear://*${PhoneLink.TO_PHONE}")), 20, TimeUnit.SECONDS)
-            val sent = items.mapNotNull { it.data?.decodeToString() }.map { Model.json.decodeFromString<Packet>(it) }
+            val sent = items.mapNotNull { it.data }.map(Packet::decode)
             items.release()
             sent.any { it.rounds.first().round.strokes == mapOf(1 to 1, 2 to 4) }
         }
         // Afgesloten op de telefoon.
         val ended = Packet(model.phone, listOf(theirs.copy(end = SharedRound.End.FINISHED)))
-        Tasks.await(client.putDataItem(PutDataRequest.create(PhoneLink.FROM_PHONE).setData(Model.json.encodeToString(ended).toByteArray()).setUrgent()), 20, TimeUnit.SECONDS)
+        Tasks.await(client.putDataItem(PutDataRequest.create(PhoneLink.FROM_PHONE).setData(ended.encode()).setUrgent()), 20, TimeUnit.SECONDS)
         rule.waitUntil("De ronde stopt niet", 20_000) { model.round == null }
         rule.onNodeWithText("Kies een baan").assertIsDisplayed()
     }

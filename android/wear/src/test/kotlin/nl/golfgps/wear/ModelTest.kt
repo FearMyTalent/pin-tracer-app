@@ -175,6 +175,110 @@ class ModelTest {
         assertEquals(6, model.round?.strokes?.get(1))
     }
 
+    private fun measuring(data: PhoneData? = fromPhone.copy(measuresShots = true)) = model().apply {
+        if (data == null) measureShots(true) else receive(Packet(data))
+        start(haverleij, Loop.A, isFull = true)
+    }
+
+    @Test fun `de plus meet hoe ver de vorige slag ging`() {
+        val model = measuring()
+        model.measure(4.0, south(270.0))
+        model.addStroke()
+        assertEquals(null to "6i", model.shotText() to model.lastMark?.club)
+        time = time.plusSeconds(120)
+        model.measure(8.0, south(140.0))
+        model.addStroke()
+        assertEquals("130 m met 6i", model.shotText())
+        // Een andere club kiezen gaat over de laatste slag, en blijft bewaard.
+        model.chooseClub("7i")
+        assertEquals("7i", model().round?.mark(1, 1)?.club)
+        assertEquals("6i", model().round?.mark(1, 0)?.club)
+        time = time.plusSeconds(60)
+        model.tick()
+        assertNull(model.shotText())
+        // Min haalt ook de plek weg.
+        model.removeStroke()
+        assertNull(model.round?.mark(1, 1))
+        // Een misser telt niet mee, een chip heeft geen club.
+        model.measure(4.0, south(230.0))
+        model.addStroke(StrokeKind.CHIP)
+        assertEquals("40 m, telt niet", model.shotText())
+        assertNull(model.lastMark)
+    }
+
+    @Test fun `een slag wacht op de gps, hooguit 15 seconden`() {
+        val model = measuring()
+        model.measure(4.0, south(270.0))
+        time = time.plusSeconds(20)
+        model.tick()
+        model.addStroke()
+        // Die plek is te oud. Ook als het scherm dimt, zoekt de gps door.
+        assertEquals("zoekt gps", model.shotText())
+        assertTrue(model.needsGps(time))
+        time = time.plusSeconds(8)
+        model.measure(14.0, south(268.0))
+        assertEquals("zoekt gps", model.shotText())
+        model.measure(6.0, south(268.0))
+        assertNotNull(model.round?.mark(1, 0))
+        assertNull(model.shotText())
+
+        time = time.plusSeconds(120)
+        model.tick()
+        model.addStroke()
+        time = time.plusSeconds(15)
+        model.measure(4.0)
+        assertEquals("niet gemeten", model.shotText())
+        assertNull(model.round?.mark(1, 1))
+        assertEquals(2, model.round?.strokes?.get(1))
+    }
+
+    @Test fun `strafslag, min en een andere hole stoppen het meten`() {
+        val model = measuring()
+        val stops = listOf<() -> Unit>({ model.addStroke(StrokeKind.PENALTY) }, { model.removeStroke() }, { model.change(Round::forward) })
+        for (stop in stops) {
+            time = time.plusSeconds(60)
+            model.tick()
+            model.addStroke()
+            assertEquals("zoekt gps", model.shotText())
+            stop()
+            model.measure(4.0)
+            assertNull(model.shotText())
+            assertTrue((0..9).all { model.round?.mark(1, it) == null && model.round?.mark(2, it) == null })
+        }
+    }
+
+    @Test fun `slagen meten uit, zonder telefoon, en ver van de baan`() {
+        val off = measuring(fromPhone)
+        off.measure(4.0)
+        off.addStroke()
+        assertNull(off.round?.mark(1, 0))
+        assertNull(off.shotText())
+        off.finish()
+        time = time.plusSeconds(60)
+
+        // Zonder tas geen club, wel meters.
+        folder.newFolder("los")
+        val alone = Model(courses, File(folder.root, "los")) { time }
+        alone.measureShots(true)
+        assertFalse(alone.isLinked)
+        alone.start(haverleij, Loop.A, isFull = true)
+        alone.measure(4.0, south(270.0))
+        alone.addStroke()
+        assertNull(alone.lastMark)
+        time = time.plusSeconds(60)
+        alone.measure(4.0, south(140.0))
+        alone.addStroke()
+        assertEquals("130 m", alone.shotText())
+        time = time.plusSeconds(60)
+        alone.measure(4.0, Coordinate(52.3, 4.9))
+        alone.addStroke()
+        assertEquals("zoekt gps", alone.shotText())
+        // Daarna leidt de telefoon.
+        alone.receive(Packet(fromPhone))
+        assertTrue(alone.isLinked)
+        assertFalse(alone.phone.measuresShots)
+    }
+
     @Test fun `ronde beginnen en afsluiten op de telefoon`() {
         val model = model()
         val played = SharedRound(Round.start("the-duke", Loop.B, tee = Tee.BLUE, on = time))

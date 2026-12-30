@@ -86,16 +86,30 @@ private val Number.u: Dp @Composable get() = (toFloat() * LocalConfiguration.cur
 fun App(activity: MainActivity) {
     val model = activity.model
     var picked by remember { mutableStateOf<Course?>(null) }
+    var picksClub by remember { mutableStateOf(false) }
+    // Na het kiezen van een club kom je terug bij je slagen.
+    var firstPage by remember { mutableStateOf(0) }
     val round = model.round
     if (activity.isAmbient && round != null) return Dimmed(round, model.now)
 
-    key(round == null, picked) {
+    key(round == null, picked, picksClub) {
         BasicSwipeToDismissBox(
-            onDismissed = { if (round == null && picked != null) picked = null else activity.finish() },
+            onDismissed = {
+                if (round != null && picksClub) picksClub = false
+                else if (round == null && picked != null) picked = null
+                else activity.finish()
+            },
         ) { isBackground ->
             Box(Modifier.fillMaxSize().background(Forest)) {
                 when {
-                    round != null -> if (!isBackground) RoundPages(model, round, activity::fixLocation)
+                    round != null -> when {
+                        isBackground -> Unit
+                        picksClub && model.lastMark != null -> Clubs(model) { picksClub = false }
+                        else -> RoundPages(model, round, firstPage, activity::fixLocation) {
+                            firstPage = 1
+                            picksClub = true
+                        }
+                    }
                     picked == null || isBackground -> Courses(model.courses) { picked = it }
                     else -> NewRound(model, picked!!) { picked = null }
                 }
@@ -107,14 +121,14 @@ fun App(activity: MainActivity) {
 // MARK: Ronde
 
 @Composable
-private fun RoundPages(model: Model, round: Round, fixLocation: () -> Unit) {
-    val pages = rememberPagerState { 3 }
+private fun RoundPages(model: Model, round: Round, firstPage: Int, fixLocation: () -> Unit, pickClub: () -> Unit) {
+    val pages = rememberPagerState(firstPage) { 3 }
     val scope = rememberCoroutineScope()
     Box(Modifier.fillMaxSize()) {
         VerticalPager(pages) { page ->
             when (page) {
                 0 -> Distance(model, round, fixLocation)
-                1 -> Strokes(model, round)
+                1 -> Strokes(model, round, pickClub)
                 else -> Holes(model, round) { scope.launch { pages.animateScrollToPage(0) } }
             }
         }
@@ -183,31 +197,56 @@ private fun BoxScope.Step(name: String, isForward: Boolean, isEnabled: Boolean, 
 }
 
 @Composable
-private fun Strokes(model: Model, round: Round) = Box(Modifier.fillMaxSize()) {
+private fun Strokes(model: Model, round: Round, pickClub: () -> Unit) = Box(Modifier.fillMaxSize()) {
     val hole = model.course.holes[round.hole - 1]
     val strokes = round.strokes[round.hole]
     Label("Hole ${hole.number}, par ${hole.par}", 8.6, top(8), weight = 700)
     val points = round.points(hole, model.course)?.let(::pointsText) ?: round.extraStrokes(hole, model.course)?.let { "$it extra" }
-    points?.let { Label(it, 7.4, top(18), PhotoGold) }
+    val shot = model.shotText()
+    if (shot != null) Label(shot, 8, top(17.5), PhotoGold, 700) else points?.let { Label(it, 7.4, top(18), PhotoGold) }
 
-    Tap("Slag eraf", top(30).absoluteOffset(x = (-29.5).u).size(27.u), strokes != null, CircleShape, Pine, { model.change { it.removeStroke() } }) {
+    Tap("Slag eraf", top(30).absoluteOffset(x = (-29.5).u).size(27.u), strokes != null, CircleShape, Pine, model::removeStroke) {
         Lines(13, listOf(.1f to .5f, .9f to .5f))
     }
-    Label("${strokes ?: "–"}", 34, top(26.5).clearAndSetSemantics { contentDescription = "Slagen: ${strokes ?: 0}" }, weight = 800)
-    Tap("Slag erbij", top(30).absoluteOffset(x = 29.5.u).size(27.u), true, CircleShape, Gold, { model.change { it.addStroke() } }) {
+    // Met Slagen meten is er plaats nodig voor de club, midden onder het aantal.
+    val measures = model.phone.measuresShots
+    Label("${strokes ?: "–"}", if (measures) 28 else 34, top(if (measures) 25 else 26.5).clearAndSetSemantics { contentDescription = "Slagen: ${strokes ?: 0}" }, weight = 800)
+    model.lastMark?.let { mark ->
+        Tap(mark.club?.let { "Club van deze slag: $it" } ?: "Kies de club van deze slag", top(53.5).size(25.u, 15.5.u), true, CircleShape, PhotoGold, pickClub) {
+            Label(mark.club ?: "Club", 9, color = Forest, weight = 800)
+        }
+    }
+    Tap("Slag erbij", top(30).absoluteOffset(x = 29.5.u).size(27.u), true, CircleShape, Gold, { model.addStroke() }) {
         Lines(13, listOf(.1f to .5f, .9f to .5f), Forest)
         Lines(13, listOf(.5f to .1f, .5f to .9f), Forest)
     }
     Kind("Straf", "Strafslag", StrokeKind.PENALTY, model, round, top(60.5).absoluteOffset(x = (-26.5).u))
-    Kind("Chip", "Chip", StrokeKind.CHIP, model, round, top(69))
+    Kind("Chip", "Chip", StrokeKind.CHIP, model, round, top(70))
     Kind("Putt", "Putt", StrokeKind.PUTT, model, round, top(60.5).absoluteOffset(x = 26.5.u))
+}
+
+/** Met welke club je de laatste slag deed. */
+@Composable
+private fun Clubs(model: Model, onDone: () -> Unit) {
+    val names = model.clubNames
+    val chosen = model.lastMark?.club
+    WatchList(rememberScalingLazyListState(initialCenterItemIndex = 1 + names.indexOf(chosen).coerceAtLeast(0))) {
+        item { Title("Welke club?") }
+        items(names) { name ->
+            val isChosen = name == chosen
+            RowButton(name, color = if (isChosen) Gold else Pine, text = if (isChosen) Forest else Cream, value = model.phone.clubMeters[name]?.let { "$it m" }) {
+                model.chooseClub(name)
+                onDone()
+            }
+        }
+    }
 }
 
 @Composable
 private fun Kind(name: String, spoken: String, kind: StrokeKind, model: Model, round: Round, modifier: Modifier) {
     val count = round.count(kind, onHole = round.hole)
     val color = if (count > 0) Forest else Cream
-    Tap("$spoken erbij", modifier.size(25.u, 22.u), true, RoundedCornerShape(9.u), if (count > 0) Gold else Pine, { model.change { it.addStroke(kind) } }) {
+    Tap("$spoken erbij", modifier.size(25.u, 22.u), true, RoundedCornerShape(9.u), if (count > 0) Gold else Pine, { model.addStroke(kind) }) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Label(name, 7.4, color = color)
             if (count > 0) Label("$count", 9.5, Modifier.semantics { contentDescription = "$count geteld" }, color, 800)
@@ -243,6 +282,10 @@ private fun Holes(model: Model, round: Round, onPick: () -> Unit) {
                 model.change(Round::continueWithOtherLoop)
                 onPick()
             }
+        }
+        if (!model.isLinked) item {
+            val isOn = model.phone.measuresShots
+            RowButton("Slagen meten", "de plus onthoudt je plek", if (isOn) Gold else Pine, if (isOn) Forest else Cream, if (isOn) "aan" else "uit") { model.measureShots(!isOn) }
         }
         if (asks) {
             item { Label(if (round.strokes.isEmpty()) "Stoppen met deze ronde?" else "Ronde afsluiten?", 8.6, weight = 700) }

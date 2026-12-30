@@ -45,6 +45,7 @@ class Gps(private val context: Context, private val model: Model) : LocationList
             if (location.hasAccuracy()) location.accuracy.toDouble() else -1.0,
             Instant.now().minusNanos(age),
         )
+        model.placeStroke()
     }
 
     override fun onProviderEnabled(provider: String) { model.problem = problem() }

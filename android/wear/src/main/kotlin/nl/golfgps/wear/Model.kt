@@ -10,24 +10,34 @@ import nl.golfgps.core.Course
 import nl.golfgps.core.Fix
 import nl.golfgps.core.Hole
 import nl.golfgps.core.Loop
+import nl.golfgps.core.Mark
 import nl.golfgps.core.Packet
 import nl.golfgps.core.PhoneData
 import nl.golfgps.core.Reading
 import nl.golfgps.core.Round
 import nl.golfgps.core.SharedRound
+import nl.golfgps.core.StrokeKind
 import nl.golfgps.core.Tee
 import nl.golfgps.core.Wind
 import nl.golfgps.core.advice
+import nl.golfgps.core.contains
 import nl.golfgps.core.distance
 import nl.golfgps.core.greenDistances
 import nl.golfgps.core.mergeRounds
 import nl.golfgps.core.reading
+import nl.golfgps.core.shot
+import nl.golfgps.core.strokePlace
 import java.io.File
 import java.io.IOException
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.roundToInt
+
+/** De laatst getikte slag, voor Slagen meten. `stroke` 0 is de eerste van de hole. */
+private data class Tap(val hole: Int, val stroke: Int, val at: Instant, val isPlain: Boolean, val state: State = State.WAITS) {
+    enum class State { WAITS, PLACED, MISSED }
+}
 
 /** Wat het afstandscherm toont bij de huidige gps-toestand. */
 data class Display(
@@ -56,6 +66,10 @@ class Model(val courses: List<Course>, private val dir: File, private val clock:
         private set
     var phone by mutableStateOf(load<PhoneData>("phone") ?: PhoneData())
         private set
+    /** De telefoon stuurt de instellingen. Zonder telefoon zet je Slagen meten op het horloge zelf aan. */
+    var isLinked by mutableStateOf(load<Boolean>("linked") == true)
+        private set
+    private var tap by mutableStateOf<Tap?>(null)
     var fix by mutableStateOf<Fix?>(null)
     var wind by mutableStateOf<Wind?>(null)
     /** Waarom er geen gps is, als de speler daar iets aan moet doen. */
@@ -71,6 +85,7 @@ class Model(val courses: List<Course>, private val dir: File, private val clock:
     fun tick() {
         now = clock()
         if (round?.isCurrent(now, ZoneId.systemDefault()) == false) finish()
+        placeStroke()
     }
 
     /**
@@ -79,6 +94,7 @@ class Model(val courses: List<Course>, private val dir: File, private val clock:
      */
     fun needsGps(dimmedAt: Instant?): Boolean {
         if (round == null || dimmedAt == null) return round != null
+        if (tap?.state == Tap.State.WAITS) return true
         val isKnown = fix?.let { it.accuracy in 0.0..10.0 && Duration.between(it.time, dimmedAt).seconds < 60 } == true
         return !isKnown && Duration.between(dimmedAt, now).seconds < 180
     }
@@ -101,6 +117,84 @@ class Model(val courses: List<Course>, private val dir: File, private val clock:
         // Loopt de klok van de telefoon iets voor, dan is deze wijziging toch de laatste.
         val time = maxOf(clock().toEpochMilli(), (current?.changed?.values?.maxOrNull() ?: 0) + 1)
         keep(rounds.map { if (it.end == null) it.updated(change(it.round), time) else it })
+    }
+
+    // MARK: Slagen
+
+    /** Telt een slag. Met Slagen meten aan onthoudt de ronde ook waar je staat, en bij een gewone slag met welke club. */
+    fun addStroke(kind: StrokeKind = StrokeKind.PLAIN) {
+        change { it.addStroke(kind) }
+        val round = round ?: return
+        tap = if (phone.measuresShots && kind != StrokeKind.PENALTY) {
+            Tap(round.hole, (round.strokes[round.hole] ?: 1) - 1, clock(), kind == StrokeKind.PLAIN)
+        } else null
+        placeStroke()
+    }
+
+    fun removeStroke() {
+        change { it.removeStroke() }
+        tap = null
+    }
+
+    /** Na het dimmen start de gps opnieuw. Daarom wacht een slag tot 15 seconden op een goede plek. */
+    fun placeStroke() {
+        val tap = tap?.takeIf { it.state == Tap.State.WAITS } ?: return
+        val round = round
+        // Andere hole, of slagen van de telefoon erbij: dan hoort de plek nergens meer bij.
+        if (round?.hole != tap.hole || round.strokes[tap.hole] != tap.stroke + 1) {
+            this.tap = null
+            return
+        }
+        val place = strokePlace(fix, tap.at, course)
+        if (Duration.between(tap.at, clock()).seconds >= 15) {
+            this.tap = tap.copy(state = Tap.State.MISSED)
+        } else if (place != null) {
+            val hole = course.holes[tap.hole - 1]
+            val club = if (tap.isPlain && phone.showsClubs) advice(place, hole, phone.clubs, wind, phone.flags[tap.hole])?.club?.name else null
+            this.tap = tap.copy(state = Tap.State.PLACED)
+            change { it.setMark(tap.hole, tap.stroke, Mark(place, club)) }
+        }
+    }
+
+    /** Hoe het meten ging, tot een minuut na de tik. Daarna staan daar weer je punten. */
+    fun shotText(): String? {
+        val tap = tap?.takeIf { it.hole == round?.hole && Duration.between(it.at, now).seconds < 60 } ?: return null
+        if (tap.state == Tap.State.WAITS) return "zoekt gps"
+        if (tap.state == Tap.State.MISSED) return "niet gemeten"
+        val from = round?.mark(tap.hole, tap.stroke - 1) ?: return null
+        val to = round?.mark(tap.hole, tap.stroke) ?: return null
+        val meters = distance(from.place, to.place).roundToInt()
+        val shot = round?.shot(tap.hole, tap.stroke - 1)
+        return when {
+            // Dichterbij zegt de gps te weinig.
+            meters < 20 -> null
+            shot == null -> "$meters m"
+            shot.counts(phone.clubMeters[shot.club]) -> "$meters m met ${shot.club}"
+            else -> "$meters m, telt niet"
+        }
+    }
+
+    /** De plek van je laatste slag, als je daar een club bij kunt kiezen. Op de green sla je geen afstand meer. */
+    val lastMark: Mark?
+        get() {
+            val round = round?.takeIf { phone.measuresShots && clubNames.isNotEmpty() } ?: return null
+            val stroke = (round.strokes[round.hole] ?: 0) - 1
+            val mark = round.mark(round.hole, stroke) ?: return null
+            val isPlain = mark.club != null || tap?.let { it.isPlain && it.hole == round.hole && it.stroke == stroke } == true
+            return mark.takeIf { isPlain && !contains(course.holes[round.hole - 1].green, it.place) }
+        }
+
+    /** Clubs in de tas, van ver naar dichtbij. Clubs zonder ingevulde afstand staan onderaan. */
+    val clubNames: List<String> get() = (phone.bag.clubs - "P").sortedWith(compareBy({ -(phone.clubMeters[it] ?: 0) }, { it }))
+
+    fun chooseClub(name: String) {
+        val mark = lastMark ?: return
+        change { it.setMark(it.hole, (it.strokes[it.hole] ?: 0) - 1, mark.copy(club = name)) }
+    }
+
+    fun measureShots(isOn: Boolean) {
+        keep(phone.copy(measuresShots = isOn))
+        tap = null
     }
 
     private fun keep(new: List<SharedRound>) {
@@ -135,6 +229,10 @@ class Model(val courses: List<Course>, private val dir: File, private val clock:
         val now = current
         if (before != null && now?.isSameRound(before) != true) leave()
         val data = packet.phone ?: return
+        if (!isLinked) {
+            isLinked = true
+            save("linked", true)
+        }
         // Een vlag telt alleen als de telefoon met dezelfde ronde bezig is.
         val isTogether = now != null && packet.rounds.any { it.end == null && it.isSameRound(now) }
         keep(if (isTogether) data else data.copy(flags = emptyMap()))

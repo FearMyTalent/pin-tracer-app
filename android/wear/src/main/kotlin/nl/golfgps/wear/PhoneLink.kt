@@ -36,7 +36,7 @@ class PhoneLink(context: Context, private val model: Model) : DataClient.OnDataC
         val packet = Packet(rounds = model.rounds)
         if (packet == sent) return
         sent = packet
-        client.putDataItem(PutDataRequest.create(TO_PHONE).setData(Model.json.encodeToString(packet).toByteArray()).setUrgent())
+        client.putDataItem(PutDataRequest.create(TO_PHONE).setData(packet.encode()).setUrgent())
             .addOnFailureListener { sent = null }
     }
 
@@ -44,9 +44,9 @@ class PhoneLink(context: Context, private val model: Model) : DataClient.OnDataC
 
     private fun receive(item: DataItem) {
         if (item.uri.path != FROM_PHONE) return
-        val text = item.data?.decodeToString() ?: return
+        val data = item.data ?: return
         // Een telefoon met een andere versie kan iets onleesbaars sturen: dan blijft alles zoals het is.
-        val packet = try { Model.json.decodeFromString<Packet>(text) } catch (_: IllegalArgumentException) { return }
+        val packet = try { Packet.decode(data) } catch (_: IllegalArgumentException) { return }
         model.receive(packet)
     }
 
