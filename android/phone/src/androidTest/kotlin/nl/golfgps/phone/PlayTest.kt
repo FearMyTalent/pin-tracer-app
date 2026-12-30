@@ -7,7 +7,6 @@ import android.os.SystemClock
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
@@ -131,6 +130,16 @@ class PlayTest {
     private fun back() = rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
     private val map get() = find(shown("Kaart van hole"))
 
+    /** Het invulvak staat boven de knop Klaar, en die staat boven het toetsenbord. */
+    private fun staysFree(field: String) {
+        val text = hasContentDescription(field).and(hasSetTextAction())
+        find(hasText("Klaar"))
+        waitFor("$field is vrij") {
+            val done = rule.onAllNodes(hasText("Klaar")).fetchSemanticsNodes().firstOrNull() ?: return@waitFor false
+            rule.onNode(text).fetchSemanticsNode().let { it.positionInRoot.y + it.size.height <= done.positionInRoot.y }
+        }
+    }
+
     private fun save(name: String) = shots.resolve("$name.png").outputStream().use { device.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it) }
     private fun shot(name: String) {
         rule.waitForIdle()
@@ -180,7 +189,7 @@ class PlayTest {
         tap("IJzer 7")
         find(hasContentDescription("IJzer 7")).assertIsOn()
         find(hasText("Klaar"))
-        find(hasContentDescription("IJzer 7, meters")).assertIsDisplayed() // boven het toetsenbord
+        staysFree("IJzer 7, meters")
         shot("tas")
         // Het toetsenbord gaat weg met de knop, en door zelf te scrollen.
         tap("Klaar")
@@ -203,6 +212,7 @@ class PlayTest {
         handicap.performTextReplacement("18,4")
         gone("Vul een getal in van 0 tot en met 54")
         expect("Advies: speel van tee geel")
+        staysFree("Handicap")
         shot("handicap")
         tap("Terug")
         expect("18,4")

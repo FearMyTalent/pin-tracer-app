@@ -167,14 +167,25 @@ fun ForestBackground(modifier: Modifier = Modifier, content: @Composable BoxScop
     }
 }
 
-/** Vaste knop boven het toetsenbord: niet elk toetsenbord heeft een eigen toets om te sluiten. */
+private val keyboardBar = 60.dp
+
+@Composable
+private fun isKeyboardOpen() = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+
+/** Houdt een lijst boven het toetsenbord en de balk met Klaar, zodat het vak dat je invult vrij blijft. */
+@Composable
+fun Modifier.aboveKeyboard(): Modifier = imePadding().padding(bottom = if (isKeyboardOpen()) keyboardBar else 0.dp)
+
+/** Vaste balk boven het toetsenbord: niet elk toetsenbord heeft een eigen toets om te sluiten. */
 @Composable
 fun BoxScope.CloseKeyboard() {
-    if (WindowInsets.ime.getBottom(LocalDensity.current) == 0) return
+    if (!isKeyboardOpen()) return
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
-    FlatButton({ focus.clearFocus(); keyboard?.hide() }, Modifier.align(Alignment.BottomEnd).imePadding().padding(12.dp).height(48.dp), color = PhotoGold, content = Forest) {
-        Text("Klaar", Modifier.padding(horizontal = 22.dp), style = Type.headline)
+    Box(Modifier.align(Alignment.BottomCenter).imePadding().fillMaxWidth().height(keyboardBar).background(Forest).padding(horizontal = 16.dp), Alignment.CenterEnd) {
+        FlatButton({ focus.clearFocus(); keyboard?.hide() }, Modifier.height(48.dp), color = PhotoGold, content = Forest) {
+            Text("Klaar", Modifier.padding(horizontal = 22.dp), style = Type.headline)
+        }
     }
 }
 

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -59,7 +58,7 @@ fun ClubList(scroll: ScrollState, isUnderBar: Boolean = false) {
                 Modifier.clip(CircleShape).background(if (model.bag.isFull) Gold else Cream).padding(horizontal = 18.dp, vertical = 9.dp), Forest, style = Type.headline,
             )
         }
-        Column(Modifier.imePadding().verticalScroll(scroll).navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = if (isUnderBar) 88.dp else 24.dp)) {
+        Column(Modifier.aboveKeyboard().verticalScroll(scroll).navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = if (isUnderBar) 88.dp else 24.dp)) {
             SmallPrint("Tik op een club om hem in je tas te doen of eruit te halen. Vul in hoe ver je hem ongeveer slaat. Je mag 14 clubs mee de baan op, met de putter erbij.")
             for ((title, clubs) in ClubList.groups) {
                 SectionTitle(title)
