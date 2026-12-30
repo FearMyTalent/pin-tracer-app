@@ -195,7 +195,9 @@ class RoundTest {
         shot("16-tweede-slag")
         val club = model.lastMark!!.club!!
         tap("Club van deze slag: $club")
-        rule.onNodeWithText("Welke club?").assertExists()
+        // De lijst opent bij de gekozen club.
+        rule.onNodeWithText(club).assertIsDisplayed()
+        rule.onNodeWithText("${before.clubMeters[club]} m").assertIsDisplayed()
         shot("17-club-kiezen")
         rule.onNodeWithText("8i").performClick()
         // Terug bij je slagen, niet bij de afstand.
