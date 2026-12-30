@@ -274,7 +274,7 @@ fun Page(
         Column(Modifier.statusBarsPadding()) {
             Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 8.dp)) {
                 Text(
-                    title, Modifier.align(Alignment.Center).padding(horizontal = 84.dp).semantics { heading() },
+                    title, Modifier.align(Alignment.Center).padding(horizontal = 70.dp).semantics { heading() },
                     style = serif(24), textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 Box(Modifier.align(Alignment.CenterStart)) {

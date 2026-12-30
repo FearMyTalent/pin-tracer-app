@@ -10,6 +10,7 @@ import kotlin.math.asinh
 import kotlin.math.atan
 import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sinh
 import kotlin.math.tan
@@ -90,8 +91,10 @@ fun frame(hole: Hole, start: Coordinate, closeUp: Boolean, width: Double, height
     val margin = (if (closeUp) 3 else 12) * pointsPerMeter(start.lat)
     val across = side.max() - side.min() + 2 * margin
     val along = up.max() - up.min() + 2 * margin
-    val scale = max(across / (width - insets.right), along / (height - insets.top - insets.bottom))
+    // Op een heel lage kaart blijft altijd een kwart van de hoogte over voor de hole.
+    val bottom = min(insets.bottom, height * 0.75 - insets.top)
+    val scale = max(across / (width - insets.right), along / (height - insets.top - bottom))
     val s = (side.min() + side.max() + insets.right * scale) / 2
-    val f = (up.min() + up.max() + (insets.top - insets.bottom) * scale) / 2
+    val f = (up.min() + up.max() + (insets.top - bottom) * scale) / 2
     return MapCamera(MapPoint(s * cos(a) + f * sin(a), s * sin(a) - f * cos(a)), 1 / scale, heading, width, height)
 }

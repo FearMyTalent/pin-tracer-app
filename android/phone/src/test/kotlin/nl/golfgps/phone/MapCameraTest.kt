@@ -43,6 +43,13 @@ class MapCameraTest {
         }
     }
 
+    @Test fun aLowMapStillShowsTheHole() {
+        val hole = courses[0].holes[0]
+        val camera = frame(hole, hole.line[0], false, 1080.0, 800.0, MapInsets(top = 290.0, bottom = 520.0, right = 228.0))
+        assertTrue(camera.scale > 0)
+        for (place in hole.green + hole.line[0]) assertTrue(camera.toScreen(place.toMap()).y in 290.0..600.0)
+    }
+
     @Test fun startsAtTheTeeWhenThePlayerIsElsewhere() {
         val hole = courses.first { it.id == "best-golf" }.holes[0]
         val tee = hole.tees.values.first()

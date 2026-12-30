@@ -10,6 +10,7 @@ private class Version(val number: String, val date: String, val changes: List<St
 
 /** Wat er per versie nieuw is. Nieuwe versie: bovenaan toevoegen en versionName in build.gradle.kts ophogen. */
 private val versions = listOf(
+    Version("0.10.1", "30 december 2026", listOf("De balk van Slagen meten ligt niet meer over je eigen plek op de kaart")),
     Version(
         "0.10", "30 december 2026", listOf(
             "Slagen meten: de plus onthoudt waar je staat, en bij de volgende plus zie je hoe ver je sloeg. Aan te zetten bij Info en instellingen",

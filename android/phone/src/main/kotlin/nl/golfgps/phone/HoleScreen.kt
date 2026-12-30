@@ -420,6 +420,7 @@ private fun MapPanel(
             showsLines = model.showsLines, position = state.origin, isStale = state.isStale, target = model.target,
             club = if (model.showsClubs) model.clubs.firstOrNull { it.name == model.club } else null, closeUp = model.closeUp,
             showsSlope = showsSlope, flag = model.flag, gps = model.location.fix, isLocked = model.spot != null, following = model.following,
+            leavesRoomForShots = model.measuresShots,
         ),
         MapActions({ model.following = false }, { model.target = it }, model::lock) { model.flag = it },
         Modifier.fillMaxSize(),

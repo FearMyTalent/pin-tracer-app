@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
@@ -105,6 +106,8 @@ class MapContent(
     /** De speler heeft zijn plek zelf aangewezen: verberg de gps-stip. */
     val isLocked: Boolean,
     val following: Boolean,
+    /** Houdt onderin plek voor de balk van slagen meten, ook als die er nog niet staat. Anders verspringt de kaart bij elke plus. */
+    val leavesRoomForShots: Boolean,
 ) {
     val green = centroid(hole.green)
 }
@@ -117,7 +120,7 @@ fun slopeFile(course: Course, hole: Hole) = "slopes/${course.id}-${hole.number}.
 
 /** Wat er tussen twee beelden onthouden wordt. */
 private class MapMemory {
-    class Framed(val hole: Int, val closeUp: Boolean, val start: Coordinate, val size: IntSize)
+    class Framed(val hole: Int, val closeUp: Boolean, val start: Coordinate, val size: IntSize, val bottom: Dp)
 
     var camera by mutableStateOf<MapCamera?>(null)
     /** De vlag tijdens het slepen. */
@@ -148,11 +151,12 @@ fun HoleMap(content: MapContent, actions: MapActions, modifier: Modifier = Modif
     } else if (size != IntSize.Zero) {
         val start = frameStart(content.hole, content.tee, content.position)
         val old = memory.framed
+        val bottom = panelOverlap + if (content.leavesRoomForShots) 128.dp else 64.dp
         // Pas na 15 m lopen opnieuw inzoomen, anders beweegt de kaart bij elke gps-meting.
-        if (old == null || old.hole != content.hole.number || old.closeUp != content.closeUp || old.size != size || distance(old.start, start) >= 15) {
-            memory.framed = MapMemory.Framed(content.hole.number, content.closeUp, start, size)
+        if (old == null || old.hole != content.hole.number || old.closeUp != content.closeUp || old.size != size || old.bottom != bottom || distance(old.start, start) >= 15) {
+            memory.framed = MapMemory.Framed(content.hole.number, content.closeUp, start, size, bottom)
             val insets = with(density) {
-                MapInsets(statusBar + mapHeader.toPx().toDouble(), (panelOverlap + 64.dp).toPx().toDouble(), if (content.closeUp) 0.0 else 76.dp.toPx().toDouble())
+                MapInsets(statusBar + mapHeader.toPx().toDouble(), bottom.toPx().toDouble(), if (content.closeUp) 0.0 else 76.dp.toPx().toDouble())
             }
             memory.camera = frame(content.hole, start, content.closeUp, size.width.toDouble(), size.height.toDouble(), insets)
         }

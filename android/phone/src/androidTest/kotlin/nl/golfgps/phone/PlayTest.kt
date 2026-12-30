@@ -583,6 +583,14 @@ class PlayTest {
         tap("Slag erbij")
         expect("Vorige slag 153 m met 7i")
         shot("slaggemeten")
+        if (context.resources.configuration.screenHeightDp >= 700) {
+            val size = map.fetchSemanticsNode().size
+            val dp = context.resources.displayMetrics.density.toDouble()
+            @Suppress("DEPRECATION") val bar = rule.activity.window.decorView.rootWindowInsets.systemWindowInsetTop
+            val camera = frame(hole, place!!, false, size.width.toDouble(), size.height.toDouble(), MapInsets(bar + 72 * dp, 156 * dp, 76 * dp))
+            val top = expect("Vorige slag 153 m met 7i").fetchSemanticsNode().positionInRoot.y
+            assertTrue("stip onder de balk", camera.toScreen(place!!.toMap()).y + 11 * dp < top)
+        }
         // Een misser met de driver telt niet mee.
         chooseDriver()
         walkTo(215)
