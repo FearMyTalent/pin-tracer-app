@@ -66,12 +66,14 @@ data class Round(
     @SerialName("mates") val partners: List<Partner> = emptyList(),
     /** Soort van de eerste slagen per hole, in volgorde. Slagen daarna zijn gewoon. */
     internal val kinds: Map<Int, List<StrokeKind>> = emptyMap(),
+    /** Waar je stond bij de eerste slagen per hole, in volgorde. Alleen voor jezelf. `null` of te kort: niet gemeten. */
+    internal val marks: Map<Int, List<Mark?>> = emptyMap(),
 ) {
     /** De ronde zoals die telt voor een speler: 0 ben je zelf, daarna komen de medespelers. */
     fun roundOf(seat: Int): Round {
         if (seat == 0) return copy(partners = emptyList())
         val mate = partners[seat - 1]
-        return copy(partners = emptyList(), tee = mate.tee, player = mate.player, strokes = mate.strokes, kinds = mate.kinds)
+        return copy(partners = emptyList(), tee = mate.tee, player = mate.player, strokes = mate.strokes, kinds = mate.kinds, marks = emptyMap())
     }
 
     /** Holes waar iemand slagen heeft. */
@@ -104,7 +106,7 @@ data class Round(
     fun setStrokes(count: Int, seat: Int = 0): Round {
         val own = roundOf(seat)
         val new = if (count > 0) own.strokes + (hole to count) else own.strokes - hole
-        val changed = if (seat == 0) copy(strokes = new) else changePartner(seat) { it.copy(strokes = new) }
+        val changed = if (seat == 0) copy(strokes = new).setMarks(hole, marks[hole].orEmpty().take(count.coerceAtLeast(0))) else changePartner(seat) { it.copy(strokes = new) }
         val known = own.kinds[hole].orEmpty()
         return if (known.size > count) changed.setKinds(known.take(count.coerceAtLeast(0)), seat) else changed
     }
@@ -114,6 +116,18 @@ data class Round(
         val all = if (new.isEmpty()) known - hole else known + (hole to new)
         return if (seat == 0) copy(kinds = all) else changePartner(seat) { it.copy(kinds = all) }
     }
+
+    /** Waar je stond bij deze slag, 0 is de eerste. */
+    fun mark(hole: Int, stroke: Int): Mark? = marks[hole]?.getOrNull(stroke)
+
+    /** Bewaart waar je stond bij een slag die al geteld is, of wijzigt de club. */
+    fun setMark(hole: Int, stroke: Int, mark: Mark?): Round {
+        if (stroke !in 0..<(strokes[hole] ?: 0)) return this
+        val known = marks[hole].orEmpty()
+        return setMarks(hole, (known + List((stroke + 1 - known.size).coerceAtLeast(0)) { null }).mapIndexed { index, old -> if (index == stroke) mark else old })
+    }
+
+    private fun setMarks(hole: Int, new: List<Mark?>): Round = copy(marks = if (new.all { it == null }) marks - hole else marks + (hole to new))
 
     private fun changePartner(seat: Int, change: (Partner) -> Partner) =
         copy(partners = partners.mapIndexed { index, mate -> if (index == seat - 1) change(mate) else mate })
