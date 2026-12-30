@@ -65,7 +65,7 @@ class PlayTest {
     private val shots = context.filesDir.resolve("shots").apply { mkdirs() }
     private val home = Coordinate(52.0, 5.0)
     private val hole6 = Coordinate(51.495807, 5.405653)
-    @Volatile private var place: Coordinate? = home
+    @Volatile private var place: Coordinate? = null
     @Volatile private var isRunning = true
     private var sender: Thread? = null
 
