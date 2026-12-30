@@ -270,7 +270,7 @@ struct HoleScreen: View {
             position: state.origin, isStale: state.isStale, target: model.target,
             club: showsClubs ? model.clubs.first { $0.name == model.club } : nil, closeUp: model.closeUp,
             showsSlope: showsSlope, flag: model.flag,
-            isLocked: model.spot != nil, following: $model.following,
+            isLocked: model.spot != nil, hasShotBar: measuresShots, following: $model.following,
             onTap: { model.target = $0 }, onDoubleTap: { model.lock(at: $0) }, onFlag: { model.flag = $0 }
         )
         .ignoresSafeArea(edges: .top)
@@ -448,7 +448,7 @@ struct HoleScreen: View {
                     if model.waitsSince != nil {
                         Text("Slag \(count): zoekt gps")
                     } else if model.missedPlace {
-                        Text("Slag \(count) niet gemeten: geen goede gps")
+                        Text("Slag \(count) niet gemeten: \(model.reading == .away ? "niet op de baan" : "geen goede gps")")
                     } else if let shot = round.lastShot {
                         let meters = Text("\(shot.meters) m").font(.title3.bold())
                         if Learned.counts(shot, filledIn: model.clubMeters[shot.club]) {
@@ -752,7 +752,7 @@ private struct ClubPicker: View, Equatable {
             }
         } label: {
             HStack(spacing: 6) {
-                Text(club ?? "Club").font(.headline)
+                Text(club ?? "Kies club").font(.headline)
                 Image(systemName: "chevron.up.chevron.down").font(.caption.bold())
             }
             .foregroundStyle(Color.forest)

@@ -21,6 +21,8 @@ struct HoleMap: UIViewRepresentable {
     let flag: Coordinate?
     /// De speler heeft zijn plek zelf aangewezen: verberg de GPS-stip.
     let isLocked: Bool
+    /// Houdt onderin plek vrij voor de balk met je vorige slag, zodat die niet over jouw plek ligt.
+    let hasShotBar: Bool
     @Binding var following: Bool
     let onTap: (Coordinate?) -> Void
     let onDoubleTap: (Coordinate) -> Void
@@ -105,7 +107,7 @@ struct HoleMap: UIViewRepresentable {
         // De hole past in het vrije stuk: naast de clubs, onder de kop en boven de melding onderin.
         let width = Double(map.bounds.width), height = Double(map.bounds.height)
         let top = Double((map.window?.safeAreaInsets.top ?? 0) + Self.headerHeight)
-        let bottom = Double(Self.panelOverlap + 64), right = closeUp ? 0 : 76.0
+        let bottom = Double(Self.panelOverlap + (hasShotBar ? 128 : 64)), right = closeUp ? 0 : 76.0
         let across = side.max()! - side.min()! + 2 * margin, along = up.max()! - up.min()! + 2 * margin
         let scale = max(across / (width - right), along / (height - top - bottom))
         let s = (side.min()! + side.max()! + right * scale) / 2
@@ -148,7 +150,7 @@ struct HoleMap: UIViewRepresentable {
         private var direction = 0.0
         private var lastTap = (time: Date.distantPast, before: Coordinate?.none)
 
-        private struct Frame { let hole: Int; let closeUp: Bool; let start: Coordinate; let size: CGSize }
+        private struct Frame { let hole: Int; let closeUp: Bool; let start: Coordinate; let size: CGSize; let hasShotBar: Bool }
 
         init(_ view: HoleMap) { shown = view }
 
@@ -315,9 +317,9 @@ struct HoleMap: UIViewRepresentable {
         private func frameIfNeeded(_ map: MKMapView) {
             guard shown.following else { return framed = nil }
             guard !map.bounds.isEmpty else { return }
-            let frame = Frame(hole: shown.hole.number, closeUp: shown.closeUp, start: shown.start, size: map.bounds.size)
+            let frame = Frame(hole: shown.hole.number, closeUp: shown.closeUp, start: shown.start, size: map.bounds.size, hasShotBar: shown.hasShotBar)
             // Pas na 15 m lopen opnieuw inzoomen, anders beweegt de kaart bij elke GPS-meting.
-            if let framed, framed.hole == frame.hole, framed.closeUp == frame.closeUp, framed.size == frame.size,
+            if let framed, framed.hole == frame.hole, framed.closeUp == frame.closeUp, framed.size == frame.size, framed.hasShotBar == frame.hasShotBar,
                distance(framed.start, frame.start) < 15 { return }
             framed = frame
             shown.frame(map)

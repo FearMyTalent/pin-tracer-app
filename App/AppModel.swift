@@ -173,7 +173,9 @@ final class AppModel {
         case .good(let place), .approximate(let place, _):
             guard spot != nil || location.fix.map({ $0.time > since.addingTimeInterval(-5) }) == true else { break }
             waitsSince = nil
-            round?.mark(Mark(place: place, club: waitsWithClub ? advisedClub(from: place, on: hole) : nil))
+            // Eerst de club bepalen: die leest de ronde, en dat mag niet terwijl de ronde wijzigt.
+            let club = waitsWithClub ? advisedClub(from: place, on: hole) : nil
+            round?.mark(Mark(place: place, club: club))
             return
         default: break
         }
