@@ -71,6 +71,10 @@ fun InfoScreen(onClose: () -> Unit) = Page("Info en instellingen", onClose, "Slu
         }
         SmallPrint("Elke tik telt als één slag. Op de scorekaart staan je totalen onder de holes.")
 
+        SectionTitle("Je eigen afstanden")
+        Block { Toggle("Slagen meten", model.measuresShots) { model.measuresShots = it } }
+        SmallPrint("De plus onthoudt dan ook waar je staat. Bij je volgende plus zie je hoe ver je vorige slag was. Tik daarom op + op de plek waar je slaat. Vanaf 5 slagen met een club zie je je afstand bij Mijn tas. De plekken blijven op je telefoon en je horloge.")
+
         SectionTitle("Zo werkt het")
         Block {
             manual.forEachIndexed { index, text ->
@@ -111,6 +115,7 @@ private val manual = listOf(
     "Sleep daar de vlag naar waar hij vandaag staat. Het grote getal en het advies gelden dan tot de vlag. Naast de green loslaten zet hem terug in het midden.",
     "Komt de club van het advies in het water of een bunker, dan noemt de app een andere. Hij gaat uit van een rechte slag met de afstand uit Mijn tas.",
     "Het advies rekent met de wind in de speelrichting van de hole; pijltje omhoog is wind mee. Het is een verwachting voor de omgeving, elke 5 minuten opgehaald: tussen de bomen kan het anders zijn. Zonder internet telt de wind niet mee.",
+    "Staat Slagen meten aan? De app vult de club van het advies in. Sloeg je met een andere, tik dan op de gouden knop in de balk. Een misser of een slag met slechte gps telt niet mee. Je ingevulde afstand verandert alleen als je op Neem over tikt.",
     "Sta je bij de volgende tee, dan vraagt de app of je verder wilt. Dat kan alleen als de app open is.",
     "Klopt de afstand niet of hangt hij vast? Tik op de gouden knop en kies Gps opnieuw.",
     "Helpt dat niet? Dubbeltik op de kaart waar je staat. De afstand geldt dan vanaf dat punt, tot je op Losmaken tikt of naar een andere hole gaat.",

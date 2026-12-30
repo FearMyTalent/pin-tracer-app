@@ -11,6 +11,12 @@ private class Version(val number: String, val date: String, val changes: List<St
 /** Wat er per versie nieuw is. Nieuwe versie: bovenaan toevoegen en versionName in build.gradle.kts ophogen. */
 private val versions = listOf(
     Version(
+        "0.10", "30 december 2026", listOf(
+            "Slagen meten: de plus onthoudt waar je staat, en bij de volgende plus zie je hoe ver je sloeg. Aan te zetten bij Info en instellingen",
+            "Mijn tas toont vanaf 5 slagen hoe ver je een club echt slaat. Met Neem over gebruik je die afstand",
+        ),
+    ),
+    Version(
         "0.9.1", "30 december 2026", listOf(
             "Zonder gps meet de app vanaf je tee, net als ver van de baan",
             "Toetsenbord sluiten kan altijd: met de knop Klaar, of door te scrollen",

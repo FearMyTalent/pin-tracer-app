@@ -11,6 +11,7 @@ import nl.golfgps.core.Coordinate
 import nl.golfgps.core.Course
 import nl.golfgps.core.Hole
 import nl.golfgps.core.Loop
+import nl.golfgps.core.Mark
 import nl.golfgps.core.Packet
 import nl.golfgps.core.Partner
 import nl.golfgps.core.PhoneData
@@ -18,11 +19,16 @@ import nl.golfgps.core.Player
 import nl.golfgps.core.Reading
 import nl.golfgps.core.Round
 import nl.golfgps.core.SharedRound
+import nl.golfgps.core.StrokeKind
 import nl.golfgps.core.Tee
+import nl.golfgps.core.advice
 import nl.golfgps.core.isAtGreen
 import nl.golfgps.core.isAtNextTee
 import nl.golfgps.core.mergeRounds
 import nl.golfgps.core.reading
+import nl.golfgps.core.rounded
+import nl.golfgps.core.shots
+import nl.golfgps.core.strokePlace
 import java.time.Instant
 import java.time.ZoneId
 
@@ -73,6 +79,8 @@ class AppModel(context: Context) {
     var showsSlope by store.saved("showsSlope") { true }
     var showsPenalties by store.saved("showsPenalties") { true }
     var showsPutts by store.saved("showsPutts") { false }
+    /** De plus onthoudt ook waar je staat. */
+    var measuresShots by store.saved("measuresShots") { false }
     /** Alleen het getal, de slagen en de scorekaart. */
     var showsSimple by store.saved("showsSimple") { false }
 
@@ -90,6 +98,10 @@ class AppModel(context: Context) {
     /** De speler staat bij de volgende tee: vraag of hij verder wil. */
     var asksForNextHole by mutableStateOf(false)
         private set
+    /** De laatste slag, voor de balk boven de knoppen. */
+    var shotNote by mutableStateOf<ShotNote?>(null)
+        private set
+    private var tappedAt = Instant.MIN
     private var wasAtGreen = false
     /** Holes waar de speler niet verder wilde: daar vraagt de app het niet nog een keer. */
     private var stays = emptySet<Int>()
@@ -164,6 +176,61 @@ class AppModel(context: Context) {
         shared = shared.map { if (it === old) new else it }
     }
 
+    /** Een slag erbij. Met slagen meten aan onthoudt de app ook waar je staat. */
+    fun addStroke(kind: StrokeKind, seat: Int) {
+        score { it.addStroke(kind, seat) }
+        if (!measuresShots || seat != 0) return
+        if (kind == StrokeKind.PENALTY) {
+            if (shotNote?.state == ShotNote.State.WAITING) shotNote = null
+            return
+        }
+        val round = round ?: return
+        tappedAt = Instant.now()
+        shotNote = ShotNote(round.hole, round.strokes.getValue(round.hole) - 1, kind == StrokeKind.PLAIN, ShotNote.State.WAITING)
+        findPlace()
+    }
+
+    /** Zet het aantal slagen, ook lager. Zonder plek, dus de keten van gemeten slagen stopt hier. */
+    fun setStrokes(count: Int, seat: Int) {
+        score { it.setStrokes(count, seat) }
+        if (seat == 0) shotNote = null
+    }
+
+    /** Net uit je zak heeft de telefoon nog geen goede plek: dan wacht de app er 10 seconden op. */
+    private fun findPlace() {
+        val note = shotNote?.takeIf { it.state == ShotNote.State.WAITING } ?: return
+        val place = spot?.rounded() ?: if (location.problem == null) strokePlace(location.fix, tappedAt, course) else null
+        val state = when {
+            place != null -> ShotNote.State.MEASURED
+            location.problem == null && reading == Reading.Away -> ShotNote.State.AWAY
+            location.problem != null || Instant.now() > tappedAt.plusSeconds(10) -> ShotNote.State.FAILED
+            else -> return
+        }
+        if (place != null) score { it.setMark(note.hole, note.stroke, Mark(place, if (note.isPlain) advisedClub(place) else null)) }
+        shotNote = note.copy(state = state)
+    }
+
+    private fun advisedClub(place: Coordinate): String? {
+        val hole = hole?.takeIf { showsClubs } ?: return null
+        return advice(place, hole, clubs, if (showsWind) weather.wind(course, now) else null, flag)?.club?.name
+    }
+
+    /** Je sloeg met een andere club dan het advies. */
+    fun chooseClub(note: ShotNote, club: String) =
+        score { round -> round.setMark(note.hole, note.stroke, round.mark(note.hole, note.stroke)?.copy(club = club)) }
+
+    /** Alle gemeten slagen per club, de nieuwste eerst. */
+    fun shotsPerClub(): Map<String, List<StoredShot>> =
+        (listOfNotNull(round) + history).flatMap { round -> round.shots().map { StoredShot(round, it) } }.groupBy { it.shot.club }
+
+    /** Een foute slag telt niet meer mee. De slag ervoor eindigt nog wel op deze plek. */
+    fun forgetShot(stored: StoredShot) {
+        fun isSame(round: Round) = round.startedOn == stored.round.startedOn && round.course == stored.round.course
+        fun change(round: Round) = round.setMark(stored.shot.hole, stored.shot.stroke, round.mark(stored.shot.hole, stored.shot.stroke)?.copy(club = null))
+        shared = shared.map { if (isSame(it.round)) it.updated(change(it.round), System.currentTimeMillis()) else it }
+        history = history.map { if (isSame(it)) change(it) else it }
+    }
+
     /** Wijzigt de ronde en toont de hole van die ronde opnieuw. */
     fun show(change: (Round) -> Round) {
         score(change)
@@ -178,6 +245,7 @@ class AppModel(context: Context) {
         closeUp = false
         wasAtGreen = false
         asksForNextHole = false
+        shotNote = null
     }
 
     fun stay() {
@@ -253,7 +321,7 @@ class AppModel(context: Context) {
     }
 
     /** Wat het horloge van de telefoon moet weten. */
-    fun packet() = Packet(PhoneData(player, clubMeters, bag, showsClubs, flags), shared)
+    fun packet() = Packet(PhoneData(player, clubMeters, bag, showsClubs, flags, measuresShots), shared)
 
     /** Slagen en rondes van het horloge. */
     fun receive(packet: Packet) {
@@ -275,6 +343,7 @@ class AppModel(context: Context) {
         now = Instant.now()
         if (round?.isCurrent(now, ZoneId.systemDefault()) == false) finish()
         location.check(needed = isPlaying)
+        findPlace()
         asksForNextHole = isAtNextTee()
     }
 

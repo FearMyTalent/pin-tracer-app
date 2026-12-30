@@ -19,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -48,8 +49,9 @@ object ClubList {
 
 /** De tas: welke clubs gaan mee, en hoe ver slaat de speler ze. */
 @Composable
-fun ClubList(scroll: ScrollState, isUnderBar: Boolean = false) {
+fun ClubList(scroll: ScrollState, isUnderBar: Boolean = false, onShots: (String) -> Unit) {
     val model = LocalModel.current
+    val shots = if (model.measuresShots) remember(model.round, model.history) { model.shotsPerClub() } else emptyMap()
     CloseKeyboardOnScroll(scroll)
     Column {
         Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), Alignment.Center) {
@@ -66,6 +68,7 @@ fun ClubList(scroll: ScrollState, isUnderBar: Boolean = false) {
                     clubs.forEachIndexed { index, (short, name) ->
                         if (index > 0) Line()
                         ClubRow(short, name)
+                        shots[short]?.let { MeasuredRow(short, name, it) { onShots(short) } }
                     }
                 }
             }

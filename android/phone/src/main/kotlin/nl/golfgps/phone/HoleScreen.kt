@@ -232,7 +232,11 @@ fun HoleScreen(round: Round) {
         }
         when (sheet) {
             Sheet.INFO -> InfoScreen { sheet = null }
-            Sheet.CLUBS -> Page("Mijn tas", { sheet = null }, "Sluit") { ClubList(rememberScrollState()) }
+            Sheet.CLUBS -> {
+                var shotsOf by rememberSaveable { mutableStateOf<String?>(null) }
+                Page("Mijn tas", { sheet = null }, "Sluit", isCovered = shotsOf != null) { ClubList(rememberScrollState()) { shotsOf = it } }
+                shotsOf?.let { ShotsPage(it) { shotsOf = null } }
+            }
             Sheet.CARD -> CardSheet(round) { sheet = null }
             null -> {}
         }
@@ -389,6 +393,7 @@ private fun BigNumber(state: Display, modifier: Modifier) = Column(modifier.fill
         }
     }
     // Houdt altijd plek, anders verspringt het getal.
+    if (LocalModel.current.measuresShots) Box(Modifier.fillMaxWidth().height(56.dp)) { ShotBar() }
     Box(Modifier.fillMaxWidth().heightIn(min = 44.dp), Alignment.Center) { Notice(state) }
 }
 
@@ -441,6 +446,7 @@ private fun MapPanel(
         val advice = state.advice
         if (!state.isStale && advice?.avoided != null) HazardWarning(advice)
         if (state.notice != null) Box(Modifier.fillMaxWidth(), Alignment.Center) { Notice(state) }
+        ShotBar()
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             if (showsSlope) SlopeLegend(isNarrow = !model.following)
             Spacer(Modifier.weight(1f))
@@ -744,7 +750,7 @@ private fun StrokeCounter(round: Round, hole: Hole, seat: Int, isSimple: Boolean
             }
         }
         FlatButton(
-            { model.score { it.removeStroke(seat) } }, Modifier.size(72.dp, 54.dp), "Slag eraf", Sage.copy(alpha = 0.55f), shape = shape, enabled = strokes != null,
+            { model.setStrokes((strokes ?: 0) - 1, seat) }, Modifier.size(72.dp, 54.dp), "Slag eraf", Sage.copy(alpha = 0.55f), shape = shape, enabled = strokes != null,
         ) { Icon(Icons.Minus, null, Modifier.size(32.dp)) }
         Text(
             strokes.orDash(), Modifier.widthIn(min = 60.dp).semantics { contentDescription = "Slagen: ${strokes ?: 0}" },
@@ -753,7 +759,7 @@ private fun StrokeCounter(round: Round, hole: Hole, seat: Int, isSimple: Boolean
         Box(
             Modifier.size(72.dp, 54.dp).clip(shape).background(Gold)
                 .combinedClickable(role = Role.Button, onLongClickLabel = "Par of strafslag invullen", onLongClick = { opensMenu = true }) {
-                    model.score { it.addStroke(seat = seat) }
+                    model.addStroke(StrokeKind.PLAIN, seat)
                 }
                 .semantics { contentDescription = "Slag erbij" },
             Alignment.Center,
@@ -762,11 +768,12 @@ private fun StrokeCounter(round: Round, hole: Hole, seat: Int, isSimple: Boolean
             DropdownMenu(opensMenu, { opensMenu = false }, containerColor = Pine) {
                 DropdownMenuItem({ Text("Par (${hole.par} slagen)", color = Cream, style = Type.body) }, {
                     opensMenu = false
-                    model.score { it.setStrokes(hole.par, seat) }
+                    model.setStrokes(hole.par, seat)
                 })
                 DropdownMenuItem({ Text("Slag met strafslag (+2)", color = Cream, style = Type.body) }, {
                     opensMenu = false
-                    model.score { it.addStroke(seat = seat).addStroke(StrokeKind.PENALTY, seat) }
+                    model.addStroke(StrokeKind.PLAIN, seat)
+                    model.addStroke(StrokeKind.PENALTY, seat)
                 })
             }
         }
@@ -784,7 +791,7 @@ private fun KindButtons(round: Round, seat: Int) = Row(horizontalArrangement = A
     for ((name, kind) in kinds) {
         val count = round.roundOf(seat).count(kind, onHole = round.hole)
         FlatButton(
-            { model.score { it.addStroke(kind, seat) } }, Modifier.weight(1f).height(48.dp).semantics { stateDescription = "$count geteld" }, "$name erbij",
+            { model.addStroke(kind, seat) }, Modifier.weight(1f).height(48.dp).semantics { stateDescription = "$count geteld" }, "$name erbij",
             if (count > 0) Gold else SoftSage, shape = RoundedCornerShape(16.dp),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {

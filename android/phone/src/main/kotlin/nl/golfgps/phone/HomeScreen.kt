@@ -83,6 +83,8 @@ fun HomeScreen() {
     /** Begintijd van de geopende ronde. */
     var opened by rememberSaveable { mutableStateOf<Long?>(null) }
     var page by rememberSaveable { mutableStateOf<MorePage?>(null) }
+    /** Club waarvan de gemeten slagen open staan. */
+    var shotsOf by rememberSaveable { mutableStateOf<String?>(null) }
 
     BackHandler(tab != HomeTab.COURSES) { tab = HomeTab.COURSES }
     ForestBackground(Modifier.fillMaxSize()) {
@@ -96,11 +98,11 @@ fun HomeScreen() {
                 last = it
             }
         }
-        Box(Modifier.fillMaxSize().covered(chosen != null || opened != null || page != null)) {
+        Box(Modifier.fillMaxSize().covered(chosen != null || opened != null || page != null || shotsOf != null)) {
             when (tab) {
                 HomeTab.COURSES -> Courses(scroll) { chosen = it }
                 HomeTab.ROUNDS -> Rounds(scroll) { opened = it }
-                HomeTab.BAG -> Box(Modifier.statusBarsPadding()) { ClubList(scroll, isUnderBar = true) }
+                HomeTab.BAG -> Box(Modifier.statusBarsPadding()) { ClubList(scroll, isUnderBar = true) { shotsOf = it } }
                 HomeTab.MORE -> More(scroll) { page = it }
             }
             NavigationShade()
@@ -110,6 +112,7 @@ fun HomeScreen() {
 
         model.courses.firstOrNull { it.id == chosen }?.let { course -> StartScreen(course) { chosen = null } }
         model.history.firstOrNull { it.startedOn.toEpochMilli() == opened }?.let { round -> ScorecardPage(round, { opened = null }) }
+        shotsOf?.let { ShotsPage(it) { shotsOf = null } }
         when (page) {
             MorePage.HANDICAP -> Page("Mijn handicap", { page = null }) {
                 PageList { HandicapFields(model.player, "Mijn handicap") { model.player = it } }

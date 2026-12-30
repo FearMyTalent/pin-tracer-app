@@ -33,6 +33,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import nl.golfgps.core.Bag
 import nl.golfgps.core.Coordinate
 import nl.golfgps.core.Loop
+import nl.golfgps.core.Mark
 import nl.golfgps.core.Packet
 import nl.golfgps.core.Partner
 import nl.golfgps.core.Player
@@ -42,6 +43,7 @@ import nl.golfgps.core.StrokeKind
 import nl.golfgps.core.Tee
 import nl.golfgps.core.Wind
 import nl.golfgps.core.centroid
+import nl.golfgps.core.distance
 import nl.golfgps.core.greenDistances
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -99,6 +101,7 @@ class PlayTest {
             model.player = Player()
             model.tee = Tee.YELLOW
             model.showsSimple = false
+            model.measuresShots = false
             model.weather.demo = Wind(7.0, 320.0)
         }
     }
@@ -203,7 +206,7 @@ class PlayTest {
         rule.waitForIdle()
         if (exists(exactly("Toon de tabbladen"))) tap("Toon de tabbladen")
         tap("Meer")
-        expect("Versie 0.9")
+        expect("Versie 0.")
         shot("meer")
         button("Mijn handicap").performClick()
         val handicap = find(hasContentDescription("Handicap").and(hasSetTextAction()))
@@ -534,6 +537,105 @@ class PlayTest {
         rule.runOnIdle { model.receive(Packet(rounds = listOf(new))) }
         expect("Verder op hole 10")
         assertEquals(18.4, model.round?.player?.handicap)
+    }
+
+    @Test fun measuresShots() {
+        val hole = model.courses[0].holes[0]
+        val tee = hole.tees.getValue(Tee.YELLOW)
+        val next = hole.line.first { distance(tee, it) > 150 }
+        /** Zoveel meter van de tee, langs de speellijn. */
+        fun along(meters: Int) = (meters / distance(tee, next)).let { Coordinate(tee.lat + (next.lat - tee.lat) * it, tee.lon + (next.lon - tee.lon) * it) }
+        fun walkTo(meters: Int) {
+            place = along(meters)
+            waitFor("gps op $meters m") { model.location.fix?.position == place }
+        }
+        fun chooseDriver() {
+            button("tik om te wijzigen").performClick()
+            button("D  Driver").performClick()
+            expect("Club D, ")
+        }
+        place = tee
+        rule.runOnIdle {
+            model.clubMeters = mapOf("D" to 200, "7i" to 140)
+            model.bag = Bag.of(listOf("P", "D", "7i"))
+            model.start(Loop.A, on = model.courses[0])
+        }
+        walkTo(0)
+        // Standaard uit: geen balk, en niets onthouden.
+        tap("Slag erbij")
+        assertFalse(exists(hasText("Slag 1")))
+        assertNull(model.round!!.mark(1, 0))
+        tap("Slag eraf")
+        choose("Instellingen")
+        button("Slagen meten").performScrollTo().performClick()
+        shot("meteninstelling")
+        tap("Sluit")
+
+        tap("Slag erbij")
+        expect("Slag 1")
+        // De club van het advies is al ingevuld.
+        expect("Advies: ${model.round!!.mark(1, 0)!!.club!!}, ")
+        button("tik om te wijzigen").performClick()
+        shot("clubkeuze")
+        button("7i  IJzer 7").performClick()
+        expect("Club 7i")
+        walkTo(153)
+        tap("Slag erbij")
+        expect("Vorige slag 153 m met 7i")
+        shot("slaggemeten")
+        // Een misser met de driver telt niet mee.
+        chooseDriver()
+        walkTo(215)
+        tap("Slag erbij")
+        expect("Vorige slag 62 m, telt niet mee")
+        // Min haalt ook de plek weg. Na een strafslag begint de keten opnieuw.
+        tap("Slag eraf")
+        assertNull(model.round!!.mark(1, 2))
+        tap("Strafslag erbij")
+        tap("Slag erbij")
+        expect("Slag 4")
+        chooseDriver()
+
+        // Telefoon net uit je zak: de app wacht op een goede plek, en geeft het na 10 seconden op.
+        place = null
+        Thread.sleep(6500)
+        tap("Slag erbij")
+        expect("Slag 5: zoekt gps")
+        shot("zoektgps")
+        walkTo(300)
+        expect("Vorige slag 85 m")
+        place = null
+        Thread.sleep(6500)
+        tap("Slag erbij")
+        expect("Slag 6: zoekt gps")
+        expect("Slag 6 niet gemeten: geen goede gps")
+        tap("Volgende hole")
+        gone("niet gemeten")
+
+        // Vijf slagen met een club: de tas toont het midden, en verandert pas na Neem over.
+        rule.runOnIdle {
+            for ((index, meters) in listOf(148, 160, 151, 155).withIndex()) {
+                model.show { it.select(3 + index) }
+                model.score { it.setStrokes(2).setMark(3 + index, 0, Mark(tee, "7i")).setMark(3 + index, 1, Mark(along(meters))) }
+            }
+        }
+        choose("Beginscherm")
+        tap("Tas")
+        button("153 m gemeten, 5 slagen").performScrollTo()
+        shot("tasgemeten")
+        assertEquals(140, model.clubMeters["7i"])
+        button("Neem over: 153 meter voor IJzer 7").performScrollTo().performClick()
+        waitFor("overgenomen") { model.clubMeters["7i"] == 153 }
+        gone("Neem over: 153")
+        button("153 m gemeten, 5 slagen").performScrollTo().performClick()
+        expect("Gemeten slagen")
+        shot("slagenlijst")
+        tap("Verwijder slag van 160 meter")
+        tap("Verwijder")
+        gone("160 meter")
+        tap("Terug")
+        expect("4 slagen gemeten, afstand vanaf 5")
+        assertEquals(2, model.round!!.strokes[4])
     }
 
     /** Laat een ronde open staan. De workflow sluit de app daarna hard af en kijkt of alles er nog is. */
