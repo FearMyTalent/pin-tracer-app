@@ -1,150 +1,42 @@
 name: App bouwen
 on:
   workflow_dispatch:
-    inputs:
-      mac:  # macos-26-intel is langzamer, maar soms wel vrij
-        default: macos-26
-      vergelijk:  # commit van een vorige versie: meet de snelheid van beide op dezelfde Mac
-        default: ""
 permissions:
   contents: read
 jobs:
-  test:
-    uses: ./.github/workflows/core.yml
   build:
-    needs: test
-    runs-on: ${{ inputs.mac }}
+    runs-on: macos-26
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      - name: Project maken
-        run: |
-          xcodebuild -version
-          brew install xcodegen
-          xcodegen
-      - name: App voor iPhone bouwen
-        run: |
-          xcodebuild -project PinTracer.xcodeproj -scheme PinTracer -configuration Release \
-            -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
-            CURRENT_PROJECT_VERSION=$((100 + ${{ github.run_number }})) build  # hoger dan de bouwnummers van het vorige project
-          mkdir Payload
-          cp -R build/Build/Products/Release-iphoneos/PinTracer.app Payload/
-          zip -qr PinTracer.ipa Payload
-      - uses: actions/upload-artifact@v4
         with:
-          name: PinTracer-ipa
-          path: PinTracer.ipa
-          if-no-files-found: error
-          retention-days: 7
-      - name: Schermafbeelding maken
+          fetch-depth: 0
+      - name: Varianten meten
         run: |
-          xcodebuild -project PinTracer.xcodeproj -scheme PinTracer -configuration Debug \
-            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build build
+          brew install xcodegen
           UDID=$(xcrun simctl list devices available | grep -E 'iPhone .*Pro Max' | tail -1 | grep -oE '[0-9A-F-]{36}')
           xcrun simctl bootstatus "$UDID" -b
-          xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/PinTracer.app
-          xcrun simctl privacy "$UDID" grant location nl.golfgps.app
-          mkdir screenshots
-          shot() {  # naam, plek, startargumenten
-            local name=$1 place=$2; shift 2
-            xcrun simctl location "$UDID" set "$place"
-            xcrun simctl launch --terminate-running-process "$UDID" nl.golfgps.app "$@"
-            sleep 6
-            xcrun simctl spawn "$UDID" launchctl list | grep nl.golfgps.app  # faalt als de app is gecrasht
-            xcrun simctl io "$UDID" screenshot "screenshots/$name.png"
+          git worktree add ../v111 8c8f64698c3c4c370b24a4ca643670da9872c4c3
+          git worktree add ../v112 42093bf
+          for map in v114 geenknop geenrol geenvoorrang; do git worktree add --detach ../$map HEAD; done
+          sed -i '' 's/"-showsPutts", "NO"/"-showsPutts", "NO", "-showsPenalties", "NO"/' ../geenknop/UITests/SpeedTests.swift
+          sed -i '' 's/\.animation(slide, value: strokes)/.animation(slide, value: strokes).id(round.hole)/' ../geenrol/App/HoleScreen.swift
+          sed -i '' 's/\.layoutPriority(1)//' ../geenvoorrang/App/HoleScreen.swift
+          cp UITests/SpeedTests.swift ../v111/UITests/; cp UITests/SpeedTests.swift ../v112/UITests/
+          for map in geenknop geenrol geenvoorrang; do git -C ../$map diff --stat; done
+          speed() {
+            xcodebuild -project "../$1/PinTracer.xcodeproj" -scheme PinTracer -configuration Debug \
+              -destination "id=$UDID" -derivedDataPath "../$1/build" -only-testing:PinTracerUITests/SpeedTests/testChangingHoles "$2"
           }
-          shot start 52.0,5.0 -demoHole 9 -demoStart YES
-          shot hole1 51.491289,5.409513 -demoHole 1
-          shot hole6 51.495807,5.405653 -demoHole 6
-          shot hole13 51.490796,5.413768 -demoHole 13
-          shot duke 51.7185,5.5638 -demoHole 9 -demoCourse the-duke
-          shot haverleij 52.0,5.0 -demoHole 16 -demoCourse haverleij
-          shot loonsche 52.0,5.0 -demoHole 7 -demoCourse loonsche-duynen
-          shot bontebij 52.0,5.0 -demoHole 4 -demoCourse bonte-bij -tee blue
-          shot water 51.494503,5.409959 -demoHole 18
-          shot simpel 51.495807,5.405653 -demoHole 6 -showsSimple YES
-          shot putts 51.495807,5.405653 -demoHole 6 -showsPutts YES
-          shot groepputts 51.495807,5.405653 -demoHole 6 -demoPartners YES -demoWind 320 -showsPutts YES
-          shot groep 51.495807,5.405653 -demoHole 6 -demoPartners YES -demoWind 320
-          shot groepkaart 51.495807,5.405653 -demoHole 6 -demoPartners YES -demoCard YES
-          shot groepsimpel 51.495807,5.405653 -demoHole 6 -demoPartners YES -showsSimple YES
-          shot volgende 51.495767,5.406627 -demoHole 6 -demoWind 90
-          shot thuis 52.0,5.0 -demoHole 9 -tee blue
-          shot wissel 52.1,5.1 -demoHole 14 -demoNext YES
-          shot green 51.495807,5.405653 -demoHole 6 -demoGreen YES
-          shot club 51.495807,5.405653 -demoHole 6 -demoClub 8i -demoOpenClubs YES
-          # Blijft de GPS metingen geven: stilstaand, lopend, en lopend na de knop GPS?
-          shot stil 51.495807,5.405653 -demoHole 6
-          sleep 8; xcrun simctl io "$UDID" screenshot screenshots/stil.png
-          sleep 25; xcrun simctl io "$UDID" screenshot screenshots/gpsweg.png
-          for name in lopend gpsopnieuw; do
-            xcrun simctl location "$UDID" start --speed=1.4 51.495807,5.405653 51.496800,5.405000
-            reset=NO; [ $name = gpsopnieuw ] && reset=YES
-            xcrun simctl launch --terminate-running-process "$UDID" nl.golfgps.app -demoHole 6 -demoReset $reset
-            sleep 25; xcrun simctl io "$UDID" screenshot "screenshots/$name.png"
-          done
-          xcrun simctl location "$UDID" clear
-          shot kaart 51.495807,5.405653 -demoHole 6 -demoCard YES
-          shot info 51.495807,5.405653 -demoHole 6 -demoInfo YES
-          shot clubs 51.495807,5.405653 -demoHole 6 -demoClubs YES
-          shot hindernissen 51.491289,5.409513 -demoHole 1 -showsHazards YES
-          shot wedstrijd 51.490796,5.413768 -demoHole 13 -showsHazards YES -showsClubs NO
-          xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
-          shot groteletter 51.491289,5.409513 -demoHole 9 -showsHazards YES -demoOpenClubs YES
-          xcrun simctl ui "$UDID" content_size large
-          xcrun simctl privacy "$UDID" revoke location nl.golfgps.app
-          shot geenlocatie 51.495807,5.405653 -demoHole 6
-          echo "UDID=$UDID" >> "$GITHUB_ENV"
-      - name: Op de knoppen tikken
-        run: |
-          xcrun simctl uninstall "$UDID" nl.golfgps.app  # begin met een lege app
-          # Zonder nieuwe metingen toont de app na 30 seconden terecht "Geen gps". Een echte iPhone blijft meten.
-          while true; do
-            for lon in 5.4095130 5.4095131; do xcrun simctl location "$UDID" set 51.491289,$lon; sleep 2; done
-          done &
-          trap "kill $!" EXIT
-          xcodebuild -project PinTracer.xcodeproj -scheme PinTracer -configuration Debug \
-            -destination "id=$UDID" -derivedDataPath build -skip-testing:PinTracerUITests/SpeedTests test
-      - name: Beelden van de tiktest
-        if: always()
-        run: for f in /tmp/pintracer-*.png; do cp "$f" "screenshots/tik$(basename "$f" .png | cut -d- -f2).png"; done
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: screenshots
-          path: screenshots
-          if-no-files-found: error
-          retention-days: 7
-      - name: Schermafbeeldingen in het log  # Claude kan artefacten niet downloaden, het log wel
-        if: always()
-        run: |
-          for f in screenshots/*.png; do
-            sips -s format jpeg -s formatOptions 60 -Z 1000 "$f" --out klein.jpg >/dev/null
-            # In stukken: het log laat heel lange regels weg.
-            base64 -i klein.jpg | tr -d '\n' | fold -w 8000 | sed "s/^/SHOT $(basename "$f" .png) /"
-            echo
-          done
-      - name: Snelheid vergelijken met de vorige versie
-        if: ${{ !cancelled() && inputs.vergelijk != '' }}
-        env:
-          VERGELIJK: ${{ inputs.vergelijk }}
-        run: |
-          git fetch --depth 1 origin "$VERGELIJK"
-          git worktree add ../oud FETCH_HEAD
-          cp UITests/SpeedTests.swift ../oud/UITests/
-          (cd ../oud && xcodegen)
+          for map in v111 v112 v114 geenknop geenrol geenvoorrang; do (cd ../$map && xcodegen); speed $map build-for-testing | tail -2; done
+          xcrun simctl install "$UDID" ../v114/build/Build/Products/Debug-iphonesimulator/PinTracer.app
           xcrun simctl privacy "$UDID" grant location nl.golfgps.app
           while true; do
             for lon in 5.4056530 5.4056531; do xcrun simctl location "$UDID" set 51.495807,$lon; sleep 2; done
           done &
           trap "kill $!" EXIT
-          speed() {  # map, opdracht
-            xcodebuild -project "$1/PinTracer.xcodeproj" -scheme PinTracer -configuration Debug \
-              -destination "id=$UDID" -derivedDataPath "$1/build" -only-testing:PinTracerUITests/SpeedTests "$2"
-          }
-          for map in ../oud .; do speed $map build-for-testing | tail -3; done
-          # Om en om, zodat een Mac die langzamer wordt beide versies even hard raakt.
-          for map in ../oud . ../oud .; do
-            speed $map test-without-building | grep -E "measured|error:|passed|failed" | sed "s|^|SNEL $map |"
+          for ronde in 1 2 3 4; do
+            for map in v111 v112 v114 geenknop geenrol geenvoorrang; do
+              speed $map test-without-building | grep -E "CPU Time|error:|failed" | sed "s|^|SNEL $map |" || true
+            done
           done
