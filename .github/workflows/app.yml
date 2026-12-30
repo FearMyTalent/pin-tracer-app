@@ -54,6 +54,9 @@ jobs:
             xcrun simctl spawn "$UDID" launchctl list | grep nl.golfgps.app  # faalt als de app is gecrasht
             xcrun simctl io "$UDID" screenshot "screenshots/$name.png"
           }
+          # Nog voor de eerste plek: meters vanaf de tee.
+          xcrun simctl launch --terminate-running-process "$UDID" nl.golfgps.app -demoHole 6
+          sleep 6; xcrun simctl io "$UDID" screenshot screenshots/geengps.png
           shot start 52.0,5.0 -demoHole 9 -demoStart YES
           shot hole1 51.491289,5.409513 -demoHole 1
           shot hole6 51.495807,5.405653 -demoHole 6
@@ -85,9 +88,6 @@ jobs:
             sleep 25; xcrun simctl io "$UDID" screenshot "screenshots/$name.png"
           done
           xcrun simctl location "$UDID" clear
-          # Geen enkele plek: meters vanaf de tee.
-          xcrun simctl launch --terminate-running-process "$UDID" nl.golfgps.app -demoHole 6
-          sleep 6; xcrun simctl io "$UDID" screenshot screenshots/geengps.png
           shot kaart 51.495807,5.405653 -demoHole 6 -demoCard YES
           shot info 51.495807,5.405653 -demoHole 6 -demoInfo YES
           shot clubs 51.495807,5.405653 -demoHole 6 -demoClubs YES

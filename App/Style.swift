@@ -121,6 +121,10 @@ private struct KeyboardCloser: ViewModifier {
                         Button("Klaar") {
                             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                         }
+                        // Eigen kleur: anders kiest iOS bij Mijn tas wit op lichtgrijs.
+                        .buttonStyle(.borderedProminent)
+                        .tint(.gold)
+                        .foregroundStyle(Color.forest)
                     }
                 }
             }
