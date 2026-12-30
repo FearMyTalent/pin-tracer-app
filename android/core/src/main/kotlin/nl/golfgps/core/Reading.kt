@@ -16,12 +16,15 @@ sealed interface Reading {
     /** Meer dan 1 km van de baan. */
     data object Away : Reading
 
-    /** Het punt van waaruit gemeten wordt. Ver van de baan is dat de gekozen tee, zonder actuele GPS is er geen. */
+    /**
+     * Het punt van waaruit gemeten wordt. Ver van de baan en zonder enige plek is dat de gekozen tee.
+     * Is er nog wel een laatste plek, dan is er geen: die plek is te oud om vanaf te meten.
+     */
     fun origin(tee: Coordinate): Coordinate? = when (this) {
         is Good -> position
         is Approximate -> position
         is Poor -> position
-        is Searching -> null
+        is Searching -> if (last == null) tee else null
         Away -> tee
     }
 }

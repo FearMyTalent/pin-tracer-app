@@ -49,6 +49,8 @@ class ReadingTest {
         val red = hole.tees.getValue(Tee.RED)
         val green = centroid(hole.green)
         assertNull(measure(Reading.Searching(blue), blue, green))
+        // Nog nooit een plek gehad: dan vanaf de tee.
+        assertEquals(measure(Reading.Away, blue, green), measure(Reading.Searching(null), blue, green))
         assertEquals(measure(Reading.Away, red, green), measure(Reading.Good(red), blue, green))
         assertTrue(measure(Reading.Away, blue, green)!! in 317..327)
     }

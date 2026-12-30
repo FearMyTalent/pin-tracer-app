@@ -16,6 +16,19 @@ enum class Gender {
 @Serializable
 data class Player(val gender: Gender = Gender.MEN, val handicap: Double? = null)
 
+/**
+ * De tee die de NGF aanraadt bij deze handicap (ngf.nl, Kies je tee), of anders de eerste kortere van `tees`, van lang naar kort.
+ * `null` zonder handicap.
+ */
+fun Player.advisedTee(tees: List<Tee>): Tee? {
+    val handicap = handicap ?: return null
+    val advised = when (gender) {
+        Gender.MEN -> if (handicap <= 10) Tee.WHITE else if (handicap <= 28) Tee.YELLOW else if (handicap <= 36) Tee.BLUE else Tee.RED
+        Gender.WOMEN -> if (handicap <= 5) Tee.YELLOW else if (handicap <= 15) Tee.BLUE else if (handicap <= 45) Tee.RED else Tee.ORANGE
+    }
+    return tees.firstOrNull { it >= advised } ?: tees.lastOrNull()
+}
+
 /** Course rating en slope rating van een tee, uit de tabel van de club. `part` is "full" voor 18 holes, anders de lus. */
 @Serializable
 internal class Rating(val gender: Gender, val part: String, val tee: Tee, val cr: Double, val sr: Int)

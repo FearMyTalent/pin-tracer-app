@@ -92,4 +92,25 @@ class StablefordTest {
         assertEquals(course.courseHandicap(player, Tee.YELLOW, Loop.B), round.courseHandicap(10, course))
         assertEquals(player, Json.decodeFromString<Round>(Json.encodeToString(round)).player)
     }
+
+    /** Tabel van de NGF. De grens hoort bij de langere tee. */
+    @Test fun teeForYourHandicap() {
+        fun check(gender: Gender, vararg expected: Pair<Double, Tee>) {
+            for ((handicap, tee) in expected) assertEquals(tee, Player(gender, handicap).advisedTee(Tee.entries), "$gender $handicap")
+        }
+        check(
+            Gender.MEN, 0.0 to Tee.WHITE, 10.0 to Tee.WHITE, 10.1 to Tee.YELLOW, 28.0 to Tee.YELLOW, 28.1 to Tee.BLUE,
+            36.0 to Tee.BLUE, 36.1 to Tee.RED, 54.0 to Tee.RED,
+        )
+        check(
+            Gender.WOMEN, 5.0 to Tee.YELLOW, 5.1 to Tee.BLUE, 15.0 to Tee.BLUE, 15.1 to Tee.RED, 45.0 to Tee.RED, 45.1 to Tee.ORANGE, 54.0 to Tee.ORANGE,
+        )
+        assertNull(Player().advisedTee(Tee.entries))
+        // De Bonte Bij heeft alleen geel en rood: de eerste kortere, en anders de kortste.
+        val few = course("bonte-bij").tees
+        assertEquals(listOf(Tee.YELLOW, Tee.RED), few)
+        assertEquals(Tee.YELLOW, Player(handicap = 5.0).advisedTee(few))
+        assertEquals(Tee.RED, Player(handicap = 30.0).advisedTee(few))
+        assertEquals(Tee.RED, Player(Gender.WOMEN, 50.0).advisedTee(few))
+    }
 }
