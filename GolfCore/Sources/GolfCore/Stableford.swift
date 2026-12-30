@@ -6,6 +6,17 @@ public struct Player: Codable, Equatable, Sendable {
     /// Handicap index, zoals 18,4. `nil`: nog niet ingevuld.
     public var handicap: Double?
     public init() {}
+
+    /// Welke tee de NGF aanraadt bij deze handicap (ngf.nl, "Kies je tee"). Heeft de baan die niet, dan de eerstvolgende kortere.
+    /// `tees` staan van lang naar kort, zoals in `Course.tees`. `nil` zonder handicap.
+    public func advisedTee(from tees: [Tee]) -> Tee? {
+        guard let handicap else { return nil }
+        let ideal: Tee = switch gender {
+        case .men: handicap <= 10 ? .white : handicap <= 28 ? .yellow : handicap <= 36 ? .blue : .red
+        case .women: handicap <= 5 ? .yellow : handicap <= 15 ? .blue : handicap <= 45 ? .red : .orange
+        }
+        return Tee.allCases.drop { $0 != ideal }.first { tees.contains($0) } ?? tees.last
+    }
 }
 
 /// Course rating en slope rating van een tee, uit de tabel van de club.

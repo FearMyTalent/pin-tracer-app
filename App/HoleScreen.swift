@@ -87,7 +87,7 @@ struct HoleScreen: View {
                     distances(state, hole, advice?.club)
                     // Ook zonder actuele plek: als de regel verdwijnt, verspringt de kaart.
                     if let wind {
-                        windLine(wind, playDirection(from: state.origin ?? tee, hole: hole), state.toGo)
+                        windLine(wind, playDirection(from: state.origin, hole: hole), state.toGo)
                             .compositingGroup()
                             .opacity(state.isStale ? 0.4 : 1)
                     }
@@ -184,7 +184,7 @@ struct HoleScreen: View {
     private func bigNumber(_ state: Display) -> some View {
         VStack(spacing: 0) {
             VStack(spacing: 0) {
-                Text(state.toGo.map { "\($0)" } ?? "–")
+                Text("\(state.toGo)")
                     .font(.system(size: 260, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .lineLimit(1)
@@ -199,7 +199,7 @@ struct HoleScreen: View {
             .opacity(state.isStale ? 0.4 : 1)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(state.toGo.map { "\(state.toFlag == nil ? "Midden green" : "Vlag") \($0) meter" } ?? "Afstand onbekend")
+            .accessibilityLabel("\(state.toFlag == nil ? "Midden green" : "Vlag") \(state.toGo) meter")
             // Houdt altijd plek, anders verspringt het getal.
             noticeBar(state.notice ?? " ", state).opacity(state.notice == nil ? 0 : 1).accessibilityHidden(state.notice == nil)
         }
@@ -281,11 +281,12 @@ struct HoleScreen: View {
                         }
                         if let target = model.target {
                             Button { model.target = nil } label: {
-                                Label(measure(model.reading, tee: tee, to: target).map { "\($0) m" } ?? "Geen GPS", systemImage: "xmark")
+                                Label("\(Int(distance(state.origin, target).rounded())) m", systemImage: "xmark")
                                     .font(.title2.bold())
                                     .padding(.horizontal, 14)
                                     .frame(minHeight: 48)
                                     .background(Color.overPhoto, in: .capsule)
+                                    .opacity(state.isStale ? 0.4 : 1)
                             }
                             .accessibilityHint("Verwijdert de meting")
                         }
@@ -437,7 +438,7 @@ struct HoleScreen: View {
 
     private func distances(_ state: Display, _ hole: Hole, _ advice: Club?) -> some View {
         func text(_ meters: Int?) -> String { meters.map { "\($0)" } ?? "–" }
-        let front = text(state.green?.front), middle = text(state.green?.middle), back = text(state.green?.back)
+        let front = text(state.green.front), middle = text(state.green.middle), back = text(state.green.back)
         let toGo = text(state.toGo), title = state.toFlag == nil ? "Midden green" : "Vlag"
         return VStack(spacing: 0) {
             Text(title).font(.subheadline.weight(.medium)).foregroundStyle(Color.caption)
@@ -452,12 +453,11 @@ struct HoleScreen: View {
         .frame(maxWidth: .infinity)
         .padding(.top, 4)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(
-            state.green == nil ? "Afstand onbekend" : "\(title) \(toGo) meter, voor \(front), achter \(back)")
+        .accessibilityLabel("\(title) \(toGo) meter, voor \(front), achter \(back)")
         .overlay(alignment: .leading) {
-            if showsHazards, let origin = state.origin {
+            if showsHazards {
                 VStack(alignment: .leading, spacing: 4) {
-                    ForEach(Array(hazardsAhead(from: origin, hole: hole).enumerated()), id: \.offset) { _, hazard in
+                    ForEach(Array(hazardsAhead(from: state.origin, hole: hole).enumerated()), id: \.offset) { _, hazard in
                         let isWater = hazard.kind == .water, name = isWater ? "Water" : "Bunker"
                         HStack(spacing: 6) {
                             Image(systemName: isWater ? "drop.circle.fill" : "b.circle.fill")
@@ -508,10 +508,10 @@ struct HoleScreen: View {
     }
 
     /// Wind ten opzichte van de speelrichting: pijltje omhoog is wind mee.
-    private func windLine(_ wind: Wind, _ direction: Double, _ meters: Int?) -> some View {
-        let speed = Int(wind.speed.rounded()), plays = meters.map { wind.plays($0, toward: direction) }
+    private func windLine(_ wind: Wind, _ direction: Double, _ meters: Int) -> some View {
+        let speed = Int(wind.speed.rounded()), plays = wind.plays(meters, toward: direction)
         // Bij een putt of een tikje naar de green zegt het niets.
-        let distance = plays == meters || (meters ?? 0) < 30 ? "" : ", speelt als \(plays ?? 0) m"
+        let distance = plays == meters || meters < 30 ? "" : ", speelt als \(plays) m"
         let side = switch wind.side(toward: direction) {
         case .behind: "mee"
         case .against: "tegen"
@@ -826,26 +826,28 @@ private struct HoleDrawer: View {
 /// Wat het scherm toont bij de huidige GPS-toestand.
 @MainActor
 private struct Display {
-    var origin: Coordinate?
+    /// De speler, of de gekozen tee zolang de app niet weet waar die is.
+    let origin: Coordinate
     var isStale = false
     var needsSettings = false
     var notice: String?
-    var green: GreenDistances?
+    let green: GreenDistances
     /// Alleen als de speler de vlag heeft verplaatst.
-    var toFlag: Int?
+    let toFlag: Int?
     /// Het grote getal: tot de vlag, of tot het midden van de green.
-    var toGo: Int? { toFlag ?? green?.middle }
-    var advice: Advice?
+    var toGo: Int { toFlag ?? green.middle }
+    let advice: Advice?
 
     init(model: AppModel, hole: Hole, tee: Coordinate, wind: Wind?) {
         let reading = model.reading
-        origin = reading.origin(tee: tee)
+        var origin = reading.origin(tee: tee) ?? tee
+        let fromTee = "vanaf tee \(model.round?.tee.label.lowercased() ?? "")"
         if model.spot != nil {
             notice = "Plek vastgezet"
         } else if model.location.denied || model.location.reduced {
-            origin = nil
+            origin = tee
             needsSettings = true
-            notice = model.location.denied ? "Locatie staat uit" : "Zet Exacte locatie aan"
+            notice = "\(model.location.denied ? "Locatie" : "Exacte locatie") uit: gemeten \(fromTee)"
         } else {
             switch reading {
             case .good: break
@@ -853,24 +855,26 @@ private struct Display {
             case .poor(_, let meters):
                 isStale = true
                 notice = "GPS onnauwkeurig (± \(meters) m)"
-            case .searching(let last):
+            case .searching(let last?):
                 origin = last
                 isStale = true
-                notice = last == nil ? "Zoekt GPS" : "Geen gps. Houd je iPhone vrij"
-            case .away: notice = "Niet op de baan: gemeten vanaf tee \(model.round?.tee.label.lowercased() ?? "")"
+                notice = "Geen gps. Houd je iPhone vrij"
+            case .searching: notice = "Geen gps: gemeten \(fromTee)"
+            case .away: notice = "Niet op de baan: gemeten \(fromTee)"
             }
             if let fix = model.location.fix, reading.origin(tee: tee) != nil {
                 let age = Int(model.now.timeIntervalSince(fix.time))
                 if model.location.isRestarting {
                     notice = "Zoekt je plek opnieuw"
-                } else if age > 10, reading != .away {
+                } else if age > 10, reading != .away, reading != .searching(last: nil) {
                     notice = "Laatste meting \(age) s geleden"
                 }
             }
         }
-        green = origin.map { greenDistances(from: $0, green: hole.green) }
-        toFlag = origin.flatMap { origin in model.flag.map { Int(distance(origin, $0).rounded()) } }
-        advice = origin.flatMap { GolfCore.advice(from: $0, hole: hole, clubs: model.clubs, wind: wind, flag: model.flag) }
+        self.origin = origin
+        green = greenDistances(from: origin, green: hole.green)
+        toFlag = model.flag.map { Int(distance(origin, $0).rounded()) }
+        advice = GolfCore.advice(from: origin, hole: hole, clubs: model.clubs, wind: wind, flag: model.flag)
     }
 }
 

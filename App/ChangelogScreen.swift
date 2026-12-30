@@ -3,6 +3,11 @@ import SwiftUI
 /// Wat er per versie nieuw is. Nieuwe versie: bovenaan toevoegen en MARKETING_VERSION in project.yml ophogen.
 struct ChangelogScreen: View {
     private static let versions: [(number: String, date: String, changes: [String])] = [
+        ("1.15", "30 december 2026", [
+            "Geen gps of staat je locatie uit? Dan zie je de meters vanaf jouw tee op die hole",
+            "Het cijfertoetsenbord gaat altijd weg: met Klaar rechtsboven, of door te scrollen",
+            "Vul je handicap in en de app raadt een tee aan, volgens de richtlijn van golfbond NGF",
+        ]),
         ("1.14", "29 december 2026", [
             "Een verplaatste vlag blijft staan, ook als je iPhone de app tijdens je ronde afsluit",
         ]),

@@ -22,6 +22,7 @@ struct StartScreen: View {
             .creamRows()
             Section {
                 TeePicker(tees: course.tees, tee: Binding { model.tee(on: course) } set: { model.tee = $0 })
+                TeeAdvice(player: model.player, tees: course.tees)
             } header: {
                 SectionTitle("Van welke tee speel je?")
             } footer: {

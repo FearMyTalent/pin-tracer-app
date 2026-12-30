@@ -9,6 +9,7 @@ struct HandicapScreen: View {
         @Bindable var model = model
         List { HandicapFields(player: $model.player, title: "Mijn handicap") }
             .forestList()
+            .closesKeyboard()
             .navigationTitle("Mijn handicap")
             .navigationBarTitleDisplayMode(.inline)
     }
@@ -18,7 +19,8 @@ struct HandicapScreen: View {
 struct HandicapFields: View {
     @Binding var player: Player
     let title: String
-    @FocusState private var editing: Bool
+    /// Waaruit het tee-advies kiest: alle teekleuren, of die van de baan.
+    var tees = Tee.allCases
     @State private var text = ""
 
     var body: some View {
@@ -31,18 +33,8 @@ struct HandicapFields: View {
                     .multilineTextAlignment(.trailing)
                     .font(.title2.bold())
                     .monospacedDigit()
-                    .focused($editing)
                     .frame(width: 120, height: 52)
                     .accessibilityLabel("Handicap")
-                    .toolbar {
-                        // Het cijfertoetsenbord heeft zelf geen klaar-knop.
-                        ToolbarItemGroup(placement: .keyboard) {
-                            if editing {
-                                Spacer()
-                                Button("Klaar") { editing = false }
-                            }
-                        }
-                    }
                     .onAppear { text = player.handicap.map(handicapText) ?? "" }
                     // Bij elke toets bewaren, zodat er niets kwijtraakt als je het scherm sluit.
                     .onChange(of: text) { if handicap != player.handicap { player.handicap = handicap } }
@@ -50,6 +42,7 @@ struct HandicapFields: View {
             if !text.isEmpty, handicap == nil {
                 Text("Vul een getal in van 0 tot en met 54, bijvoorbeeld 18,4.").foregroundStyle(.red)
             }
+            TeeAdvice(player: player, tees: tees)
         } header: {
             SectionTitle(title)
         }
@@ -60,7 +53,7 @@ struct HandicapFields: View {
         } header: {
             SectionTitle("Handicaptabel")
         } footer: {
-            Text("De app rekent hiermee je baanhandicap uit met de tabel van de club, en verdeelt je extra slagen over de holes. Je vult alleen je slagen in; de Stablefordpunten staan op de scorekaart.\n\nDe punten tellen met je volle baanhandicap. Bij een wedstrijd kan de club een percentage gebruiken. Een plushandicap (beter dan 0) kan niet.")
+            Text("De app rekent hiermee je baanhandicap uit met de tabel van de club, en verdeelt je extra slagen over de holes. Je vult alleen je slagen in; de Stablefordpunten staan op de scorekaart.\n\nDe punten tellen met je volle baanhandicap. Bij een wedstrijd kan de club een percentage gebruiken. Een plushandicap (beter dan 0) kan niet.\n\nHet tee-advies volgt de richtlijn van golfbond NGF. Je mag altijd van een andere tee spelen.")
                 .smallPrint()
         }
         .creamRows()

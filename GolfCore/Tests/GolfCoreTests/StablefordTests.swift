@@ -34,6 +34,24 @@ private let table: [(String, Gender, Double, Tee, Loop?, Int)] = [
         #expect(try course("best-golf").courseHandicap(player(.men, nil), tee: .yellow, loop: nil) == nil)
     }
 
+    /// De grenzen uit de tabel van de NGF.
+    @Test(arguments: [
+        (Gender.men, 10, Tee.white), (.men, 10.1, .yellow), (.men, 28, .yellow), (.men, 28.1, .blue), (.men, 36, .blue), (.men, 36.1, .red), (.men, 54, .red),
+        (.women, 5, .yellow), (.women, 5.1, .blue), (.women, 15, .blue), (.women, 15.1, .red), (.women, 45, .red), (.women, 45.1, .orange),
+    ] as [(Gender, Double, Tee)])
+    func advisedTee(gender: Gender, handicap: Double, expected: Tee) {
+        #expect(player(gender, handicap).advisedTee(from: Tee.allCases) == expected)
+    }
+
+    /// De Bonte Bij heeft alleen geel en rood.
+    @Test func advisedTeeExistsOnTheCourse() throws {
+        let tees = try course("bonte-bij").tees
+        #expect(player(.men, 5).advisedTee(from: tees) == .yellow)
+        #expect(player(.men, 30).advisedTee(from: tees) == .red)
+        #expect(player(.women, 50).advisedTee(from: tees) == .red)
+        #expect(player(.men, nil).advisedTee(from: tees) == nil)
+    }
+
     /// Alle extra slagen samen zijn de baanhandicap, en de moeilijkste holes krijgen er het eerst een.
     @Test(arguments: ["best-golf", "the-duke", "haverleij", "loonsche-duynen", "bonte-bij"])
     func extraStrokesAddUp(id: String) throws {

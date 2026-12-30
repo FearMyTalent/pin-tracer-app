@@ -20,11 +20,11 @@ public enum Reading: Equatable, Sendable {
     /// Meer dan 1 km van de baan.
     case away
 
-    /// Het punt van waaruit gemeten wordt. Ver van de baan is dat de gekozen tee, zonder actuele GPS is er geen.
+    /// Het punt van waaruit gemeten wordt. Ver van de baan of zonder GPS is dat de gekozen tee, bij een oude plek is er geen.
     public func origin(tee: Coordinate) -> Coordinate? {
         switch self {
         case .good(let p), .approximate(let p, _), .poor(let p, _): p
-        case .searching: nil
+        case .searching(let last): last == nil ? tee : nil
         case .away: tee
         }
     }

@@ -49,6 +49,7 @@ import Testing
         let blue = try #require(hole.tees[.blue]), red = try #require(hole.tees[.red])
         let green = centroid(hole.green)
         #expect(measure(.searching(last: blue), tee: blue, to: green) == nil)
+        #expect(measure(.searching(last: nil), tee: blue, to: green) == measure(.away, tee: blue, to: green))
         #expect(measure(.good(red), tee: blue, to: green) == measure(.away, tee: red, to: green))
         let fromBlue = try #require(measure(.away, tee: blue, to: green))
         #expect((317...327).contains(fromBlue))

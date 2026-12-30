@@ -4,7 +4,6 @@ import SwiftUI
 /// De tas: welke clubs gaan mee, en hoe ver slaat de speler ze.
 struct ClubList: View {
     @Environment(AppModel.self) private var model
-    @FocusState private var editing: Bool
 
     static let all: [(short: String, name: String)] = [
         ("D", "Driver"), ("3w", "Hout 3"), ("5w", "Hout 5"), ("7w", "Hout 7"),
@@ -60,7 +59,6 @@ struct ClubList: View {
                                     .keyboardType(.numberPad)
                                     .multilineTextAlignment(.trailing)
                                     .font(.title3.bold())
-                                    .focused($editing)
                                     .frame(width: 80, height: 44)
                                     .accessibilityLabel("\(club.name), meters")
                                 Text("m")
@@ -87,12 +85,6 @@ struct ClubList: View {
         .forestList()
         .navigationTitle("Mijn tas")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            // Het cijfertoetsenbord heeft zelf geen klaar-knop.
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button("Klaar") { editing = false }
-            }
-        }
+        .closesKeyboard()
     }
 }

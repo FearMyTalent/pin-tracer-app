@@ -92,6 +92,13 @@ final class RoundUITests: XCTestCase {
         tap(app.buttons["IJzer 7"])
         try shot("tas")
         tap(app.buttons["Klaar"])
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Klaar"].waitForNonExistence(timeout: 5))
+        // Scrollen sluit het toetsenbord ook.
+        tap(iron)
+        expect(app.keyboards.firstMatch)
+        app.swipeUp()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
 
         // Handicap: met een komma, en een getal dat niet kan.
         open(tab: "Meer")
@@ -102,7 +109,10 @@ final class RoundUITests: XCTestCase {
         expect(app.staticTexts["Vul een getal in van 0 tot en met 54, bijvoorbeeld 18,4."])
         handicap.typeText(XCUIKeyboardKey.delete.rawValue + ",4")
         XCTAssertTrue(app.staticTexts["Vul een getal in van 0 tot en met 54, bijvoorbeeld 18,4."].waitForNonExistence(timeout: 5))
+        expect(app.staticTexts["Advies bij deze handicap: tee geel"])
         try shot("handicap")
+        tap(app.buttons["Klaar"])
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
         app.navigationBars.buttons.firstMatch.tap()
         expect(button("18,4"))
 
@@ -177,6 +187,7 @@ final class RoundUITests: XCTestCase {
 
         // Baan, tee, 18 holes.
         tap(button("Best Golf, 18"))
+        expect(app.staticTexts["Advies bij deze handicap: tee geel"])
         tap(app.buttons["Wit"])
         try shot("wit")
         tap(app.buttons["Blauw"])

@@ -100,8 +100,49 @@ extension View {
         font(.subheadline.weight(.semibold)).foregroundStyle(Color.cream.opacity(0.88))
     }
 
+    /// Sluit het toetsenbord met "Klaar" rechtsboven, of door te scrollen. Een knop boven het toetsenbord ontbreekt soms.
+    func closesKeyboard() -> some View { modifier(KeyboardCloser()) }
+
     /// Een blok in een lijst.
     func creamRows() -> some View { listRowBackground(Color.cream).onCream() }
+}
+
+private struct KeyboardCloser: ViewModifier {
+    @State private var isOpen = false
+
+    func body(content: Content) -> some View {
+        content
+            .scrollDismissesKeyboard(.immediately)
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in isOpen = true }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in isOpen = false }
+            .toolbar {
+                if isOpen {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Klaar") {
+                            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                        }
+                    }
+                }
+            }
+    }
+}
+
+/// Welke tee bij deze handicap past. Leeg zonder handicap.
+struct TeeAdvice: View {
+    let player: Player
+    let tees: [Tee]
+
+    var body: some View {
+        if let tee = player.advisedTee(from: tees) {
+            HStack(spacing: 10) {
+                Circle().fill(tee.color)
+                    .stroke(Color.forest.opacity(0.3), lineWidth: 1)
+                    .frame(width: 22, height: 22)
+                    .accessibilityHidden(true)
+                Text("Advies bij deze handicap: tee \(tee.label.lowercased())").font(.callout.weight(.semibold))
+            }
+        }
+    }
 }
 
 /// Grote titel als eerste regel van een lijst. De grote titel van iOS zelf verdwijnt als je terugveegt en halverwege loslaat.

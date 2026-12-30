@@ -28,9 +28,10 @@ struct PartnerScreen: View {
                     SectionTitle("Tee")
                 }
                 .creamRows()
-                HandicapFields(player: $partner.player, title: "Handicap, als je punten wilt")
+                HandicapFields(player: $partner.player, title: "Handicap, als je punten wilt", tees: course.tees)
             }
             .forestList()
+            .closesKeyboard()
             .navigationTitle("Medespeler")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
