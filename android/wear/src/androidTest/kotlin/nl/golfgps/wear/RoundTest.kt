@@ -135,14 +135,17 @@ class RoundTest {
         useFakeGps()
         rule.onNodeWithText("De Haverleij").performClick()
         rule.onNodeWithText("start op hole 1").performClick()
-        rule.onNodeWithText("Zoekt gps").assertIsDisplayed()
-        shot("8-zoekt-gps")
         val hole = model.hole!!
+        val fromTee = "Midden green ${greenDistances(hole.tees.getValue(Tee.YELLOW), hole.green).middle} meter"
+        rule.onNodeWithText("zoekt gps").assertIsDisplayed()
+        rule.onNodeWithText("vanaf tee geel").assertIsDisplayed()
+        rule.onNodeWithContentDescription(fromTee).assertIsDisplayed()
+        shot("8-zoekt-gps")
         val place = hole.before(120.0)
         val middle = "Midden green ${greenDistances(place, hole.green).middle} meter"
         measureAt(place, middle, accuracy = 14f)
         shot("9-onzeker")
-        measureAt(Coordinate(52.3, 4.9), "Midden green ${greenDistances(hole.tees.getValue(Tee.YELLOW), hole.green).middle} meter")
+        measureAt(Coordinate(52.3, 4.9), fromTee)
         shot("10-niet-op-de-baan")
         measureAt(place, middle)
         val before = model.phone
@@ -153,6 +156,15 @@ class RoundTest {
         rule.runOnUiThread { model.receive(Packet(before.copy(flags = mapOf(1 to flag)), model.rounds)) }
         shot("12-vlag")
         rule.onNodeWithContentDescription("Vlag ${Math.round(distance(place, flag))} meter").assertIsDisplayed()
+        manager.setTestProviderEnabled(GPS_PROVIDER, false)
+        rule.waitUntil("Meldt niet dat de locatie uit staat", 10_000) { model.problem != null }
+        rule.runOnUiThread { model.receive(Packet(before, model.rounds)) }
+        rule.onNodeWithText("Locatie staat uit").assertIsDisplayed()
+        rule.onNodeWithContentDescription(fromTee).assertIsDisplayed()
+        shot("14-locatie-uit")
+        rule.runOnUiThread { model.receive(Packet(before.copy(flags = mapOf(1 to flag)), model.rounds)) }
+        manager.setTestProviderEnabled(GPS_PROVIDER, true)
+        rule.waitUntil("De locatie komt niet terug", 10_000) { model.problem == null }
         rule.runOnUiThread { rule.activity.isAmbient = true }
         rule.onNodeWithText("0 slagen").assertIsDisplayed()
         shot("13-arm-omlaag")
@@ -179,10 +191,14 @@ class RoundTest {
         rule.onNodeWithText("start op hole 1").performClick()
         val hole = model.hole!!
         val place = hole.before(120.0)
-        val middle = "Midden green ${greenDistances(place, hole.green).middle} meter"
-        measureAt(place, middle)
+        rule.waitForIdle()
         shell("input keyevent KEYCODE_SLEEP")
         Thread.sleep(5_000)
+        // Nog geen plek: de gps zoekt gedimd door. Een ouder horloge staat dan op de wijzerplaat, daar kan dat niet.
+        if (rule.activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            rule.waitUntil("Zoekt gedimd niet door", 10_000) { send(place, 4f); model.fix != null }
+            Thread.sleep(1_000)
+        }
         note("dimmen", "gedimd in beeld: ${rule.activity.isAmbient}, scherm: ${rule.activity.lifecycle.currentState}")
         val last = model.fix
         repeat(20) { send(place, 4f) }

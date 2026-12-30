@@ -39,6 +39,8 @@ data class Display(
     val club: String? = null,
     val withWind: Boolean = false,
     val note: String? = null,
+    /** Waarom er vanaf de tee gemeten wordt, als er geen plek bekend is. */
+    val missing: String? = null,
     val isStale: Boolean = false,
 )
 
@@ -69,6 +71,16 @@ class Model(val courses: List<Course>, private val dir: File, private val clock:
     fun tick() {
         now = clock()
         if (round?.isCurrent(now, ZoneId.systemDefault()) == false) finish()
+    }
+
+    /**
+     * Of de gps aan moet. Bij een gedimd scherm (sinds `dimmedAt`) alleen nog tot de eerste goede meting: die duurt vaak langer dan
+     * het scherm aan blijft. Na drie minuten stopt het zoeken, voor de batterij.
+     */
+    fun needsGps(dimmedAt: Instant?): Boolean {
+        if (round == null || dimmedAt == null) return round != null
+        val isKnown = fix?.let { it.accuracy in 0.0..10.0 && Duration.between(it.time, dimmedAt).seconds < 60 } == true
+        return !isKnown && Duration.between(dimmedAt, now).seconds < 180
     }
 
     fun choose(tee: Tee) {
@@ -133,26 +145,29 @@ class Model(val courses: List<Course>, private val dir: File, private val clock:
     fun display(): Display {
         val round = round ?: return Display()
         val hole = course.holes[round.hole - 1]
-        problem?.let { return Display(note = it) }
-        val reading = reading(fix, now, course)
+        val reading = if (problem == null) reading(fix, now, course) else Reading.Searching(null)
         val age = fix?.let { Duration.between(it.time, now).seconds } ?: 0
-        val from = when (reading) {
+        val tee = hole.tees[round.tee] ?: hole.line.first()
+        val place = when (reading) {
             // In een minuut loop je 80 meter: een oudere plek zegt niets meer.
             is Reading.Searching -> reading.last?.takeIf { age <= 60 }
-            else -> reading.origin(hole.tees[round.tee] ?: hole.line.first())
-        } ?: return Display(note = "Zoekt gps")
+            Reading.Away -> null
+            else -> reading.origin(tee)
+        }
+        val from = place ?: tee
 
         val green = greenDistances(from, hole.green)
         val flag = phone.flags[round.hole]
-        val isStale = reading is Reading.Searching || reading is Reading.Poor
-        val advice = if (isStale || reading == Reading.Away || !phone.showsClubs) null
+        val isStale = place != null && (reading is Reading.Searching || reading is Reading.Poor)
+        val advice = if (isStale || place == null || !phone.showsClubs) null
         else advice(from, hole, phone.clubs, wind, flag)
         return Display(
             toGo = flag?.let { distance(from, it).roundToInt() } ?: green.middle,
             front = green.front, back = green.back, isFlag = flag != null,
             club = advice?.club?.name, withWind = wind != null, isStale = isStale,
+            missing = if (place == null && reading != Reading.Away) problem ?: "zoekt gps" else null,
             note = when {
-                reading == Reading.Away -> "vanaf tee ${round.tee.label.lowercase()}"
+                place == null -> "vanaf tee ${round.tee.label.lowercase()}"
                 age > 10 -> "$age s geleden"
                 reading is Reading.Approximate -> "± ${reading.meters} m"
                 reading is Reading.Poor -> "± ${reading.meters} m"

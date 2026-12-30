@@ -136,8 +136,17 @@ private fun Distance(model: Model, round: Round, fixLocation: () -> Unit) = Box(
     val spoken = state.toGo?.let { "${if (state.isFlag) "Vlag" else "Midden green"} $it meter" } ?: "Afstand onbekend"
     Label("${state.toGo ?: "–"}", 37, top(27.5).then(fade).clearAndSetSemantics { contentDescription = spoken }, weight = 800)
     val sides = state.front?.let { front -> state.back?.let { front to it } }
+    if (state.missing != null) {
+        // Vanaf de tee, want er is geen plek. Een tik helpt als de locatie uit staat.
+        val fix = if (model.problem != null) Modifier.clickable(onClickLabel = "Herstellen", onClick = fixLocation) else Modifier
+        Column(top(63).then(fix), Arrangement.spacedBy(0.8.u), Alignment.CenterHorizontally) {
+            Label(if (state.isFlag) "tot de vlag" else sides?.let { "${it.first} voor, ${it.second} achter" }.orEmpty(), 7.4)
+            Label(state.missing, 7.4, color = PhotoGold, weight = 700)
+            Label(state.note.orEmpty(), 7, color = PhotoGold)
+        }
+        return@Box
+    }
     when {
-        state.toGo == null -> Unit
         state.isFlag -> {
             Label("tot de vlag", 7.4, top(63).then(fade), PhotoGold)
             if (sides != null) Label("${sides.first} voor, ${sides.second} achter", 7.4, top(71.5).then(fade))
@@ -148,14 +157,7 @@ private fun Distance(model: Model, round: Round, fixLocation: () -> Unit) = Box(
             Side(sides.second, "achter")
         }
     }
-    val isFixable = model.problem != null
-    if (state.toGo == null) {
-        Label(
-            state.note.orEmpty(), 8.6,
-            top(64).padding(horizontal = 14.u).then(if (isFixable) Modifier.clickable(onClickLabel = "Herstellen", onClick = fixLocation) else Modifier),
-            PhotoGold,
-        )
-    } else Row(top(84), Arrangement.spacedBy(2.5.u), Alignment.CenterVertically) {
+    Row(top(84), Arrangement.spacedBy(2.5.u), Alignment.CenterVertically) {
         state.club?.let {
             Label(it, 9.6, Modifier.background(Gold, CircleShape).padding(horizontal = 5.5.u, vertical = 1.u).semantics { contentDescription = "Neem $it" }, Forest, 800)
         }

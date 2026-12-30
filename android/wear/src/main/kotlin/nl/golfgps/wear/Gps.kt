@@ -31,8 +31,8 @@ class Gps(private val context: Context, private val model: Model) : LocationList
     fun stop() = manager.removeUpdates(this)
 
     private fun problem() = when {
-        !hasGps -> "Dit horloge heeft geen gps"
-        !has(ACCESS_FINE_LOCATION) -> if (has(ACCESS_COARSE_LOCATION)) "Zet precieze locatie aan" else "Locatie staat uit"
+        !hasGps -> "Horloge zonder gps"
+        !has(ACCESS_FINE_LOCATION) -> if (has(ACCESS_COARSE_LOCATION)) "Exacte locatie uit" else "Locatie staat uit"
         isOff -> "Locatie staat uit"
         else -> null
     }

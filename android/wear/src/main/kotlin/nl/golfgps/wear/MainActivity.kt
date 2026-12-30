@@ -29,13 +29,17 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import nl.golfgps.core.Course
+import java.time.Instant
 
 class MainActivity : ComponentActivity() {
     lateinit var model: Model
         private set
     private lateinit var gps: Gps
-    /** Arm omlaag: het scherm is gedimd en de gps staat uit. */
-    var isAmbient by mutableStateOf(false)
+    /** Arm omlaag: sinds wanneer het scherm gedimd is. */
+    private var dimmedAt by mutableStateOf<Instant?>(null)
+    var isAmbient: Boolean
+        get() = dimmedAt != null
+        set(new) { dimmedAt = if (new) dimmedAt ?: Instant.now() else null }
     private val notifications by lazy { getSystemService(NotificationManager::class.java) }
 
     private val permissions = registerForActivityResult(RequestMultiplePermissions()) {
@@ -75,8 +79,8 @@ class MainActivity : ComponentActivity() {
         }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                // Meten kost de meeste stroom: alleen tijdens een ronde en als je kijkt.
-                snapshotFlow { model.round != null && !isAmbient }.collectLatest { if (it) play() }
+                // Meten kost de meeste stroom: alleen als het nodig is.
+                snapshotFlow { model.needsGps(dimmedAt) }.collectLatest { if (it) play() }
             }
         }
     }

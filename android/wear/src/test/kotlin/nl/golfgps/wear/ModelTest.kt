@@ -13,6 +13,7 @@ import nl.golfgps.core.SharedRound
 import nl.golfgps.core.StrokeKind
 import nl.golfgps.core.Tee
 import nl.golfgps.core.centroid
+import nl.golfgps.core.greenDistances
 import nl.golfgps.core.points
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
@@ -20,6 +21,7 @@ import java.io.File
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -79,7 +81,7 @@ class ModelTest {
 
     @Test fun `afstand en club volgen de gps`() {
         val model = model().apply { receive(Packet(fromPhone)); start(haverleij, Loop.A, isFull = true) }
-        assertEquals("Zoekt gps", model.display().note)
+        model.assertFromTee("zoekt gps")
         model.measure(4.0)
         val good = model.display()
         assertEquals(140, good.toGo)
@@ -101,12 +103,43 @@ class ModelTest {
         assertEquals(Triple(140, "40 s geleden", true), model.display().let { Triple(it.toGo, it.note, it.isStale) })
         time = time.plusSeconds(30)
         model.tick()
-        assertEquals(null to "Zoekt gps", model.display().let { it.toGo to it.note })
+        model.assertFromTee("zoekt gps")
+        model.measure(4.0)
+        assertEquals(140 to null, model.display().let { it.toGo to it.missing })
 
         model.measure(4.0, Coordinate(52.3, 4.9))
-        assertEquals("vanaf tee geel", model.display().note)
+        assertEquals("vanaf tee geel" to null, model.display().let { it.note to it.missing })
+        model.measure(4.0)
         model.problem = "Locatie staat uit"
-        assertEquals(Display(note = "Locatie staat uit"), model.display())
+        model.assertFromTee("Locatie staat uit")
+    }
+
+    /** Op hole 1, zonder bruikbare plek. */
+    private fun Model.assertFromTee(missing: String) {
+        val hole = haverleij.holes[0]
+        val green = greenDistances(hole.tees.getValue(Tee.YELLOW), hole.green)
+        assertEquals(Display(green.middle, green.front, green.back, note = "vanaf tee geel", missing = missing), display())
+    }
+
+    @Test fun `gedimd zoekt de gps door tot de eerste goede meting`() {
+        val model = model()
+        assertFalse(model.needsGps(null))
+        model.start(haverleij, Loop.A, isFull = true)
+        assertTrue(model.needsGps(null))
+        val dimmed = time
+        time = time.plusSeconds(30)
+        model.measure(25.0)
+        assertTrue(model.needsGps(dimmed))
+        model.measure(8.0)
+        assertFalse(model.needsGps(dimmed))
+        // Die plek is oud als het scherm later weer dimt. Na drie minuten zoeken is het genoeg.
+        time = time.plusSeconds(600)
+        model.tick()
+        val later = time
+        assertTrue(model.needsGps(later))
+        time = time.plusSeconds(180)
+        model.tick()
+        assertFalse(model.needsGps(later))
     }
 
     @Test fun `vlag en clubs uit komen van de telefoon`() {
