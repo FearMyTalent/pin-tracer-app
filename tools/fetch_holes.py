@@ -20,6 +20,7 @@ WMS = ("https://service.pdok.nl/hwh/luchtfotorgb/wms/v1_0?service=WMS&version=1.
 SIZE = 1024
 SCREEN = 53 / 33 * 1.06  # van de cirkel om de hole tot de rand van het scherm, met wat ruimte voor wie naast de baan staat
 RADIUS = 6378137
+NEAREST = 45  # meter: dichterbij zoomt de kaart niet in, gelijk aan HoleView.kt
 
 
 def merc(lon, lat):
@@ -45,11 +46,12 @@ def bounds(shapes):
     middle = green.mean(0)
     low, high = [], []
     for tee in [s["geometry"]["coordinates"] for s in shapes if s["properties"]["kind"] == "tee"]:
-        rest = np.array([merc(*tee), *line[1:-1], middle])
-        for part in (0, 0.25, 0.5, 0.75):
-            start = rest[0] + part * (rest[1] - rest[0])
+        tee = np.array(merc(*tee))
+        for part in np.linspace(0, 1, 11):
+            start = tee + part * (middle - tee)
             to_go = [p for p in line if np.hypot(*(p - middle)) < np.hypot(*(start - middle))]
             center, radius = circle(np.array([start, *to_go, *green]))
+            radius = max(radius, NEAREST / math.cos(math.radians(one("hole")[0][1])))
             low.append(center - radius * SCREEN)
             high.append(center + radius * SCREEN)
     low, high = np.min(low, 0), np.max(high, 0)

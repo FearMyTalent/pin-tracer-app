@@ -165,7 +165,7 @@ private fun Distance(model: Model, round: Round, fixLocation: () -> Unit, openMa
     when {
         // Een tik helpt als de locatie uit staat.
         isFromTee -> Column(
-            top(61).then(if (model.problem != null) Modifier.clickable(onClickLabel = "Herstellen", onClick = fixLocation) else Modifier),
+            top(62).then(if (model.problem != null) Modifier.clickable(onClickLabel = "Herstellen", onClick = fixLocation) else Modifier),
             Arrangement.spacedBy((-0.3).u), Alignment.CenterHorizontally,
         ) {
             Label(if (state.isFlag) "tot de vlag" else sidesText.orEmpty(), 7)
