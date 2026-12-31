@@ -99,7 +99,7 @@ struct InfoScreen: View {
             .forestList()
             .navigationTitle("Info en instellingen")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Sluit") { dismiss() }.barButton() } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { BarButton(title: "Sluit") { dismiss() } } }
         }
     }
 }

@@ -36,14 +36,13 @@ struct PartnerScreen: View {
             .navigationTitle("Speler")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Annuleer") { dismiss() }.barButton() }
+                ToolbarItem(placement: .cancellationAction) { BarButton(title: "Annuleer") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Bewaar") {
+                    BarButton(title: "Bewaar") {
                         partner.name = name
                         onSave(partner)
                         dismiss()
                     }
-                    .barButton()
                     .disabled(name.isEmpty)
                 }
             }

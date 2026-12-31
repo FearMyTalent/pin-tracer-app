@@ -100,14 +100,22 @@ extension View {
         font(.subheadline.weight(.semibold)).foregroundStyle(Color.cream.opacity(0.88))
     }
 
-    /// Knop in de bovenbalk. Eigen kleuren: het glas van iOS wordt wit boven een crème kaart, en de tekst blijft crème.
-    func barButton() -> some View { buttonStyle(.borderedProminent).tint(.pine).foregroundStyle(Color.cream) }
-
     /// Sluit het toetsenbord met "Klaar" rechtsboven, of door te scrollen. Een knop boven het toetsenbord ontbreekt soms.
     func closesKeyboard() -> some View { modifier(KeyboardCloser()) }
 
     /// Een blok in een lijst.
     func creamRows() -> some View { listRowBackground(Color.cream).onCream() }
+}
+
+/// Knop in de bovenbalk. Eigen kleuren: het glas van iOS wordt wit boven een crème kaart.
+/// De tekstkleur staat op de tekst zelf: op de knop maakt iOS er zwart van boven het groen.
+struct BarButton: View {
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) { Text(title).foregroundStyle(Color.cream) }.buttonStyle(.borderedProminent).tint(.pine)
+    }
 }
 
 private struct KeyboardCloser: ViewModifier {

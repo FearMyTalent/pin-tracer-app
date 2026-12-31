@@ -41,7 +41,9 @@ struct Scorecard: View {
                     let card = SharedCard(round: round, course: course)
                     ShareLink("Delen", item: card, preview: SharePreview("Scorekaart \(course.name)", image: card))
                         .labelStyle(.iconOnly)
-                        .barButton()
+                        .buttonStyle(.borderedProminent)
+                        .tint(.pine)
+                        .foregroundStyle(Color.cream)
                 }
             }
         }
