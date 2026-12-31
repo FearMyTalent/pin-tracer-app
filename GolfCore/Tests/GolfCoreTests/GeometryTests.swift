@@ -76,7 +76,7 @@ private func square(_ x: Double, _ y: Double, half: Double) -> [Coordinate] {
         let bag = [driver, Club(name: "3w", meters: 180), hybrid, six, seven, eight, Club(name: "PW", meters: 95), Club(name: "GW", meters: 80), sand]
         func check(
             _ hole: Hole, _ clubs: [Club], from y: Double = 0, to target: Double? = nil, isOnTee: Bool = false,
-            _ byMeters: String, _ club: String, _ reason: Advice.Reason? = nil, risk: HazardKind? = nil, line: Int = #line
+            _ byMeters: String, _ club: String, _ reason: Advice.Reason? = nil, risk: Advice.Trouble? = nil, line: Int = #line
         ) {
             let result = advice(from: at(0, y), hole: hole, clubs: clubs, target: target.map { at(0, $0) }, isOnTee: isOnTee)
             #expect(result?.byMeters.name == byMeters && result?.club.name == club && result?.reason == reason && result?.risk == risk, "regel \(line): \(String(describing: result))")
