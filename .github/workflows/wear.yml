@@ -1,7 +1,7 @@
 name: Horloge bouwen
 on:
   push:
-    paths: [android/wear/**, android/core/src/main/**, android/gradle/**, .github/workflows/wear.yml]
+    paths: [android/wear/**, App/Resources/courses/**, android/core/src/main/**, android/gradle/**, .github/workflows/wear.yml]
   workflow_dispatch:
 permissions:
   contents: read
