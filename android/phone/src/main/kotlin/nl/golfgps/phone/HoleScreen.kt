@@ -604,7 +604,7 @@ private fun Distances(state: Display, hole: Hole) = Column(Modifier.fillMaxWidth
     val back = green?.back.orDash()
     val label = if (green == null) "Afstand onbekend" else "${state.title} ${state.toGo} meter, voor $front, achter $back"
     // Hoog genoeg voor twee adviesvlakken: anders verspringt de kaart als er een bij komt.
-    Box(Modifier.fillMaxWidth().heightIn(min = if (state.advice == null) 0.dp else 104.dp)) {
+    Box(Modifier.fillMaxWidth().heightIn(min = if (state.advice == null) 0.dp else 92.dp)) {
         Column(Modifier.align(Alignment.Center).clearAndSetSemantics { contentDescription = label }, horizontalAlignment = Alignment.CenterHorizontally) {
             Text(state.title, color = Caption, style = Type.small)
             val size = if (LocalConfiguration.current.screenHeightDp < 700) 54 else if (isLowScreen()) 64 else 76
@@ -627,26 +627,26 @@ private fun Distances(state: Display, hole: Hole) = Column(Modifier.fillMaxWidth
             }
         }
         val advice = state.advice
-        if (advice != null) Column(Modifier.align(Alignment.CenterEnd), Arrangement.spacedBy(4.dp)) {
+        if (advice != null) Column(Modifier.align(Alignment.CenterEnd), Arrangement.spacedBy(3.dp)) {
             val club = advice.club
             val differs = club != advice.byMeters
             val tile = Modifier.width(76.dp)
             if (differs) Column(
-                tile.clip(RoundedCornerShape(12.dp)).background(SoftSage).padding(vertical = 2.dp)
+                tile.clip(RoundedCornerShape(12.dp)).background(SoftSage).padding(vertical = 1.dp)
                     .clearAndSetSemantics { contentDescription = "Op meters: ${advice.byMeters.name}" },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text("Op meters", fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium)
-                Text(advice.byMeters.name, fontSize = 16.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold)
+                Text("Op meters", fontSize = 12.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium)
+                Text(advice.byMeters.name, fontSize = 16.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold)
             }
             Column(
-                tile.clip(RoundedCornerShape(18.dp)).background(Gold).padding(vertical = if (differs) 3.dp else 8.dp)
+                tile.clip(RoundedCornerShape(18.dp)).background(Gold).padding(vertical = if (differs) 2.dp else 8.dp)
                     .clearAndSetSemantics { contentDescription = "Advies: ${club.name}, ${club.meters} meter" },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                val small = if (differs) Type.small.copy(fontSize = 13.sp, lineHeight = 15.sp) else Type.small
+                val small = if (differs) Type.small.copy(fontSize = 12.sp, lineHeight = 14.sp) else Type.small
                 Text("Advies", style = small)
-                Text(club.name, fontSize = if (differs) 26.sp else 30.sp, lineHeight = if (differs) 28.sp else 36.sp, fontWeight = FontWeight.Bold)
+                Text(club.name, fontSize = if (differs) 24.sp else 30.sp, lineHeight = if (differs) 25.sp else 36.sp, fontWeight = FontWeight.Bold)
                 Text("${club.meters} m", style = small)
             }
         }
@@ -687,7 +687,7 @@ private fun NoteDialog(hole: Int, note: String, onDismiss: () -> Unit, onSave: (
 /** Waarom dit het advies is. Op de plek van de windregel, met de wind er klein naast: zo verspringt de kaart niet. */
 @Composable
 private fun ReasonLine(reason: String, wind: Wind?, direction: Double, isStale: Boolean) = Row(
-    Modifier.fillMaxWidth().alpha(if (isStale) 0.4f else 1f).clip(CircleShape).background(SoftSage).heightIn(min = 34.dp).padding(horizontal = 14.dp),
+    Modifier.fillMaxWidth().alpha(if (isStale) 0.4f else 1f).clip(CircleShape).background(SoftSage).heightIn(min = 28.dp).padding(horizontal = 14.dp),
     Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
 ) {
     val bold = Type.small.copy(fontWeight = FontWeight.Bold)
@@ -702,7 +702,7 @@ private fun ReasonLine(reason: String, wind: Wind?, direction: Double, isStale: 
 /** Wind ten opzichte van de speelrichting: pijltje omhoog is wind mee. */
 @Composable
 private fun WindLine(wind: Wind, direction: Double, meters: Int?, isStale: Boolean) = Row(
-    Modifier.fillMaxWidth().heightIn(min = 34.dp).alpha(if (isStale) 0.4f else 1f),
+    Modifier.fillMaxWidth().heightIn(min = 28.dp).alpha(if (isStale) 0.4f else 1f),
     Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
 ) {
     val speed = wind.speed.roundToInt()

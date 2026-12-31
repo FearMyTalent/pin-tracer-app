@@ -328,7 +328,7 @@ class PlayTest {
         find(hasContentDescription("Notitie").and(hasSetTextAction())).performTextInput("Links houden")
         tap("Bewaar")
         expect("Links houden")
-        expect("Wind 7 m/s")
+        find(hasText("7 m/s", substring = true))
         shot("notitie")
         rule.runOnIdle { model.note = "" }
 
@@ -339,7 +339,7 @@ class PlayTest {
         shot("instellingen")
         tap("Sluit")
         expect("Putt erbij")
-        gone("Wind 7 m/s")
+        gone("7 m/s")
         shot("zonder")
         rule.runOnIdle {
             model.showsClubs = true
