@@ -29,7 +29,7 @@ final class Weather {
         let place = centroid(course.holes[0].green)
         // Op een kilometer nauwkeurig: het weermodel is niet fijner.
         let lat = (place.lat * 100).rounded() / 100, lon = (place.lon * 100).rounded() / 100
-        let url = URL(string: "https://api.open-meteo.com/v1/forecast?latitude=\(lat)&longitude=\(lon)&current=wind_speed_10m,wind_direction_10m&wind_speed_unit=ms")!
+        let url = URL(string: "https://api.open-meteo.com/v1/forecast?latitude=\(lat)&longitude=\(lon)&current=wind_speed_10m,wind_direction_10m,temperature_2m&wind_speed_unit=ms")!
         guard let (data, _) = try? await URLSession.shared.data(from: url), let wind = try? Wind(openMeteo: data) else { return }
         latest = (wind, course.id, Date())
     }

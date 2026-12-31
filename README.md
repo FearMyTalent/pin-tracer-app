@@ -29,8 +29,9 @@ De Android- en Wear OS-versies zijn testversies. Ze worden bij elke bouw automat
 - Zonder gps zie je de meters vanaf jouw tee
 
 **Clubadvies**
-- Advies uit je eigen tas van maximaal 14 clubs, om water en bunkers heen
-- Rekent met de wind in de speelrichting van de hole
+- Advies uit je eigen tas van maximaal 14 clubs, met de reden erbij als het een andere club is dan op meters
+- Houdt rekening met water, bunkers, wind, kou en een slag die iets te kort komt
+- Tik op de kaart waar je heen wilt: het advies geldt dan voor dat punt
 - Slagen meten: zie hoe ver je sloeg, en na 5 slagen je echte afstand per club
 
 **Score**

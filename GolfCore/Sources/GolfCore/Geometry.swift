@@ -124,6 +124,11 @@ public func isAtNextTee(_ p: Coordinate, _ tee: Coordinate, from hole: Hole) -> 
     distance(p, tee) <= 25 && distance(p, tee) < distance(p, centroid(hole.green)) && !isAtGreen(p, of: hole)
 }
 
+/// Nog op de tee. De markers staan soms ver van de tee op de kaart, maar na je eerste slag telt alleen de tee zelf: daar sla je na een verloren bal opnieuw.
+public func isOnTee(_ p: Coordinate, _ tee: Coordinate, strokes: Int) -> Bool {
+    distance(p, tee) <= (strokes == 0 ? 50 : 15)
+}
+
 public struct DistanceMark: Equatable, Sendable {
     public let meters: Int
     /// Boog dwars over de hole. Elk punt ligt op `meters` van de speler.

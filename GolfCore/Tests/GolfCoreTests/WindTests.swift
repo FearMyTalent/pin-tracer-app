@@ -15,11 +15,14 @@ import Testing
         // Over het noorden heen.
         #expect(Wind(speed: 5, from: 350).side(toward: 10) == .against)
         #expect(Wind(speed: 0, from: 0).plays(150, toward: 0) == 150)
+        // Bij 5 graden komt de bal minder ver, warmer dan 20 telt niet.
+        #expect(Wind(speed: 0, from: 0, temperature: 5).plays(150, toward: 0) == 155)
+        #expect(Wind(speed: 0, from: 0, temperature: 30).plays(150, toward: 0) == 150)
     }
 
     @Test func readsOpenMeteo() throws {
-        let answer = #"{"latitude":51.5,"current_units":{"wind_speed_10m":"m/s"},"current":{"time":"2026-12-29T13:15","interval":900,"wind_speed_10m":4.27,"wind_direction_10m":231}}"#
-        #expect(try Wind(openMeteo: Data(answer.utf8)) == Wind(speed: 4.27, from: 231))
+        let answer = #"{"latitude":51.5,"current_units":{"wind_speed_10m":"m/s"},"current":{"time":"2026-12-29T13:15","interval":900,"temperature_2m":3.5,"wind_speed_10m":4.27,"wind_direction_10m":231}}"#
+        #expect(try Wind(openMeteo: Data(answer.utf8)) == Wind(speed: 4.27, from: 231, temperature: 3.5))
         #expect(throws: (any Error).self) { try Wind(openMeteo: Data(#"{"error":true}"#.utf8)) }
     }
 

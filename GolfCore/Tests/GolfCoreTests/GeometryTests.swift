@@ -66,32 +66,58 @@ private func square(_ x: Double, _ y: Double, half: Double) -> [Coordinate] {
         #expect(!isAtNextTee(at(8, 150), at(25, 150), from: hole))
     }
 
-    @Test func adviceAvoidsWaterAndBunkers() {
-        func hole(_ hazards: Hazard...) -> Hole {
-            Hole(number: 1, par: 3, strokeIndex: 1, lengths: [:], line: [], green: square(0, 150, half: 10), tees: [:], hazards: hazards)
+    @Test func adviceLooksFurtherThanTheMeters() {
+        func hole(at y: Double = 150, half: Double = 10, _ hazards: Hazard...) -> Hole {
+            Hole(number: 1, par: 3, strokeIndex: 1, lengths: [:], line: [], green: square(0, y, half: half), tees: [:], hazards: hazards)
         }
-        func result(_ hole: Hole, _ clubs: Club..., from y: Double = 0) -> [String?]? {
-            advice(from: at(0, y), hole: hole, clubs: clubs).map { [$0.club.name, $0.avoided?.name, $0.hazard?.rawValue] }
+        func hazard(_ kind: HazardKind, _ y: Double, half: Double = 5) -> Hazard { Hazard(kind: kind, outline: square(0, y, half: half)) }
+        let driver = Club(name: "D", meters: 200), hybrid = Club(name: "5h", meters: 168), six = Club(name: "6i", meters: 150)
+        let seven = Club(name: "7i", meters: 135), eight = Club(name: "8i", meters: 110), sand = Club(name: "SW", meters: 60)
+        let bag = [driver, Club(name: "3w", meters: 180), hybrid, six, seven, eight, Club(name: "PW", meters: 95), Club(name: "GW", meters: 80), sand]
+        func check(
+            _ hole: Hole, _ clubs: [Club], from y: Double = 0, to target: Double? = nil, isOnTee: Bool = false,
+            _ byMeters: String, _ club: String, _ reason: Advice.Reason? = nil, risk: HazardKind? = nil, line: Int = #line
+        ) {
+            let result = advice(from: at(0, y), hole: hole, clubs: clubs, target: target.map { at(0, $0) }, isOnTee: isOnTee)
+            #expect(result?.byMeters.name == byMeters && result?.club.name == club && result?.reason == reason && result?.risk == risk, "regel \(line): \(String(describing: result))")
         }
-        let driver = Club(name: "D", meters: 200), hybrid = Club(name: "5h", meters: 168)
-        let seven = Club(name: "7i", meters: 135), eight = Club(name: "8i", meters: 110)
-        let water = Hazard(kind: .water, outline: square(0, 128, half: 5)), bunker = Hazard(kind: .bunker, outline: square(0, 128, half: 5))
-
-        #expect(result(hole(), driver, hybrid, seven, eight) == ["7i", nil, nil])
-        #expect(result(hole(water), driver, hybrid, seven, eight) == ["5h", "7i", "water"])
-        #expect(result(hole(bunker), driver, seven, eight) == ["8i", "7i", "bunker"])
-        #expect(result(hole(bunker, water), seven, eight) == ["8i", "7i", "water"])
+        let old = [driver, hybrid, seven, eight]
+        check(hole(), old, "7i", "7i")
+        // Water of een bunker voor de green: de langere club.
+        check(hole(hazard(.water, 128)), old, "7i", "5h", .hazard(.water, .front))
         // Alleen de driver blijft droog, maar die gaat ver over de green heen: dan alleen waarschuwen.
-        #expect(result(hole(water), driver, seven) == ["7i", "7i", "water"])
-        // Landt op de green, vlak achter de bunker.
-        #expect(result(hole(bunker), Club(name: "6i", meters: 142)) == ["6i", nil, nil])
+        check(hole(hazard(.water, 128)), [driver, seven], "7i", "7i", risk: .water)
+        // Water achter de green: de kortere.
+        let long = Club(name: "6i", meters: 158), short = Club(name: "7i", meters: 145)
+        check(hole(), [long, short], "7i", "6i", .reachesGreen)
+        check(hole(hazard(.water, 172)), [long, short], "7i", "7i")
+        // Naar je eigen punt: liever te kort dan erlangs.
+        check(hole(), bag, to: 100, "6i", "PW", .target(100))
+        check(hole(), bag, to: 125, "6i", "8i", .target(125))
+        check(hole(), bag, to: 150, "6i", "6i", .target(150))
+        check(hole(hazard(.water, 100)), bag, to: 112, "6i", "SW", .target(112))
+        // Een punt vlakbij telt niet.
+        check(hole(), bag, to: 15, "6i", "6i")
+        // Driver alleen vanaf de tee.
+        check(hole(at: 210), bag, isOnTee: true, "D", "D")
+        check(hole(at: 210), bag, "D", "3w", .teeOnly)
+        check(hole(at: 300, hazard(.water, 190, half: 8)), bag, isOnTee: true, "D", "6i", .hazard(.water, .ahead(200)))
+        // In een bunker.
+        check(hole(at: 20, half: 5, hazard(.bunker, 0)), bag, "SW", "SW")
+        check(hole(at: 40, half: 5, hazard(.bunker, 0)), bag, "SW", "GW", .inBunker)
+        check(hole(at: 165, half: 5, hazard(.bunker, 0)), bag, "5h", "6i", .inBunker)
         // Te dichtbij voor een volle slag.
-        #expect(result(hole(Hazard(kind: .bunker, outline: square(0, 170, half: 5))), eight, from: 60) == ["8i", nil, nil])
-        #expect(result(hole(water), seven, from: 150) == nil)
-        #expect(result(hole(water)) == nil)
+        check(hole(at: 30, hazard(.bunker, 60)), bag, "SW", "SW")
+        #expect(advice(from: at(0, 150), hole: hole(), clubs: bag) == nil && advice(from: player, hole: hole(), clubs: []) == nil)
         // De vlag achter op de green vraagt een langere club dan het midden.
         #expect(advice(from: player, hole: hole(), clubs: [hybrid, seven], flag: at(0, 158))?.club == hybrid)
-        #expect(advice(from: player, hole: hole(), clubs: [hybrid, seven], wind: nil, flag: at(0, 142))?.club == seven)
+        #expect(advice(from: player, hole: hole(), clubs: [hybrid, seven], flag: at(0, 142))?.club == seven)
+    }
+
+    @Test func driverOnlyFromTheTee() {
+        #expect(isOnTee(at(0, 40), player, strokes: 0) && !isOnTee(at(0, 60), player, strokes: 0))
+        // Een getopte bal, en opnieuw vanaf de tee.
+        #expect(!isOnTee(at(0, 40), player, strokes: 1) && isOnTee(at(0, 5), player, strokes: 2))
     }
 
     @Test func playsTowardsTheBendFirst() {

@@ -51,6 +51,8 @@ final class AppModel {
     /// De laatste slag wacht op een goede plek, sinds dit moment.
     private(set) var waitsSince: Date?
     @ObservationIgnored private var waitsWithClub = false
+    /// Het punt waar de laatste slag naartoe ging.
+    @ObservationIgnored private var aimedAt: Coordinate?
     /// Er kwam geen goede plek voor de laatste slag.
     private(set) var missedPlace = false
     /// Holes waar de speler niet verder wilde: daar vraagt de app het niet nog een keer.
@@ -145,6 +147,9 @@ final class AppModel {
         round?.addStroke(kind, for: seat)
         guard seat == 0 else { return }
         stopWaiting()
+        aimedAt = target
+        // Na je slag geldt weer de green.
+        if kind != .penalty { target = nil }
         guard kind != .penalty, UserDefaults.standard.bool(forKey: "measuresShots") else { return }
         waitsSince = Date()
         waitsWithClub = kind == .plain
@@ -186,9 +191,11 @@ final class AppModel {
     }
 
     private func advisedClub(from place: Coordinate, on hole: Hole) -> String? {
-        guard UserDefaults.standard.bool(forKey: "showsClubs") else { return nil }
+        guard UserDefaults.standard.bool(forKey: "showsClubs"), let round else { return nil }
         let wind = UserDefaults.standard.bool(forKey: "showsWind") ? weather.wind(on: course, now: now) : nil
-        return advice(from: place, hole: hole, clubs: clubs, wind: wind, flag: flag)?.club.name
+        // De slag zelf is al geteld.
+        let isOnTee = hole.tees[round.tee].map { GolfCore.isOnTee(place, $0, strokes: (round.strokes[round.hole] ?? 1) - 1) } ?? false
+        return advice(from: place, hole: hole, clubs: clubs, wind: wind, flag: flag, target: aimedAt, isOnTee: isOnTee)?.club.name
     }
 
     /// Je gemeten slagen per club.
@@ -348,6 +355,10 @@ final class AppModel {
         note = mates ? "Links houden, rechts staat water" : ""
         // Het plaatje om te delen, zodat het bij de schermafbeeldingen komt.
         Task { try? SharedCard(round: demo, course: played).png()?.write(to: URL(filePath: "/tmp/pintracer-\(mates ? "deelgroep" : "deel").png")) }
+        if UserDefaults.standard.bool(forKey: "demoTarget"), let hole {
+            let a = hole.line[hole.line.count - 1], b = hole.line[hole.line.count - 2]
+            target = Coordinate(lat: a.lat + (b.lat - a.lat) * 0.15, lon: a.lon + (b.lon - a.lon) * 0.15)
+        }
         if UserDefaults.standard.bool(forKey: "demoReset") {
             Task {
                 try? await Task.sleep(for: .seconds(4))

@@ -285,6 +285,9 @@ final class RoundUITests: XCTestCase {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.33)).tap()
         let measured = app.buttons.matching(NSPredicate(format: "label MATCHES %@", "[0-9]+ m")).firstMatch
         expect(measured)
+        // Het advies geldt nu voor dit punt.
+        let toTarget = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", "Naar jouw punt", "Let op")).firstMatch
+        expect(toTarget)
         try shot("meten")
         measured.tap()
         XCTAssertTrue(measured.waitForNonExistence(timeout: 5))
