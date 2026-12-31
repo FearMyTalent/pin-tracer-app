@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import nl.golfgps.core.Coordinate
 import nl.golfgps.core.Course
+import nl.golfgps.core.HazardKind
 import nl.golfgps.core.Hole
 import nl.golfgps.core.bearing
 import nl.golfgps.core.centroid
@@ -23,7 +24,7 @@ class MapArc(val meters: Int, val points: List<Offset>, val label: Rect?)
  * Waar alles staat op de kaart van de hole, in honderdsten van de schermbreedte. Je speelt van onder naar boven, en van jou tot en
  * met de green past alles in een cirkel op het ronde scherm.
  */
-class HoleView(from: Coordinate, private val hole: Hole, course: Course) {
+class HoleView(from: Coordinate, private val hole: Hole) {
     private val green = centroid(hole.green)
     private val toGreen = distance(from, green)
     // Een plat vlak in meters rond de speler.
@@ -62,7 +63,8 @@ class HoleView(from: Coordinate, private val hole: Hole, course: Course) {
     }
 
     val player = at(from)
-    private val hazards = course.hazards.map { it.outline.map(::at) }
+    // Alleen van deze hole. Water vrijhouden is belangrijker dan een bunker.
+    private val hazards = hole.hazards.map { (if (it.kind == HazardKind.WATER) 4 else 1) to it.outline.map(::at) }
     private val placed = listOf(1, -1).map(::place).minBy { it.second }
     val arcs: List<MapArc> = placed.first
     /** Het vakje met de meters, aan de andere kant dan de getallen bij de bogen. */
@@ -102,9 +104,9 @@ class HoleView(from: Coordinate, private val hole: Hole, course: Course) {
         return Triple(arcs, cost + covered(box) + 5 * path.count(box::contains), box)
     }
 
-    /** Hoeveel bunker of water er onder dit vakje ligt. */
-    private fun covered(rect: Rect): Int = hazards.sumOf { ring ->
-        ring.count(rect::contains) + (0..8).count { inside(ring, Offset(rect.left + rect.width * (it % 3) / 2, rect.top + rect.height * (it / 3) / 2)) }
+    /** Hoeveel bunker of water van deze hole er onder dit vakje ligt. */
+    private fun covered(rect: Rect): Int = hazards.sumOf { (weight, ring) ->
+        weight * (ring.count(rect::contains) + (0..8).count { inside(ring, Offset(rect.left + rect.width * (it % 3) / 2, rect.top + rect.height * (it / 3) / 2)) })
     }
 
     companion object {

@@ -18,7 +18,7 @@ android {
         minSdk = 30
         targetSdk = 36
         versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 0)
-        versionName = "0.3"
+        versionName = "0.3.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {

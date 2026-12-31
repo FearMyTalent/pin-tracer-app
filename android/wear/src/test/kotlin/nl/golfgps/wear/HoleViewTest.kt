@@ -3,13 +3,16 @@ package nl.golfgps.wear
 import androidx.compose.ui.geometry.Offset
 import nl.golfgps.core.Coordinate
 import nl.golfgps.core.Course
+import nl.golfgps.core.HazardKind
 import nl.golfgps.core.Hole
+import nl.golfgps.core.Tee
 import nl.golfgps.core.centroid
 import nl.golfgps.core.distance
 import java.io.File
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class HoleViewTest {
@@ -22,7 +25,7 @@ class HoleViewTest {
             val green = centroid(hole.green)
             for ((tee, start) in hole.tees) for (part in listOf(0.0, 0.3, 0.6, 0.9, 1.0)) {
                 val from = Coordinate(start.lat + (green.lat - start.lat) * part, start.lon + (green.lon - start.lon) * part)
-                check("${course.id} ${hole.number} $tee $part", course, hole, from, HoleView(from, hole, course))
+                check("${course.id} ${hole.number} $tee $part", course, hole, from, HoleView(from, hole))
             }
         }
     }
@@ -49,6 +52,22 @@ class HoleViewTest {
         // Allemaal aan dezelfde kant, en het vakje aan de andere.
         for (label in labels) if (view.arcs.size > 1) assertTrue(abs(label.center.x - view.box.center.x) > 10, name)
         assertTrue(view.arcs.isEmpty() || labels.isNotEmpty(), name)
+    }
+
+    @Test fun `op Best Golf 4 vanaf geel blijft de vijver vrij`() {
+        val hole = courses.first { it.id == "best-golf" }.holes[3]
+        val view = HoleView(hole.tees.getValue(Tee.YELLOW), hole)
+        val labels = view.arcs.map { assertNotNull(it.label, "${it.meters}") }
+        assertEquals(listOf(50, 100, 150, 200, 250, 300), view.arcs.map { it.meters })
+        assertTrue(labels.all { it.center.x < 50 } && view.box.center.x > 50)
+        val ponds = hole.hazards.filter { it.kind == HazardKind.WATER }
+        assertTrue(ponds.isNotEmpty())
+        for (pond in ponds) {
+            // Rand van de vijver, met tussenpunten.
+            val edge = pond.outline.map(view::at).let { ring -> ring.zip(ring.drop(1) + ring.take(1)) }
+                .flatMap { (a, b) -> (0..10).map { a + (b - a) * (it / 10f) } }
+            for (label in labels) assertTrue(edge.none(label::contains), "$label")
+        }
     }
 
     @Test fun `de luchtfoto vult het hele ronde scherm`() = forAll { name, course, hole, _, view ->
