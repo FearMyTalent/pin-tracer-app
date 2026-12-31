@@ -142,7 +142,7 @@ struct HoleScreen: View {
         .sheet(isPresented: $editsClubs) {
             NavigationStack {
                 ClubList().toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Sluit") { editsClubs = false } }
+                    ToolbarItem(placement: .cancellationAction) { Button("Sluit") { editsClubs = false }.barButton() }
                 }
             }
         }
@@ -965,7 +965,7 @@ private struct CardSheet: View {
                 dismiss()
             }
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { Button("Ronde afsluiten") { asksToFinish = true } }
+                ToolbarItem(placement: .topBarLeading) { Button("Ronde afsluiten") { asksToFinish = true }.barButton() }
                 // Onderin, binnen bereik van je duim: deze gebruik je elke hole.
                 ToolbarItem(placement: .bottomBar) {
                     // Eigen kleuren: het glas van iOS wordt wit boven de crème kaart, en de tekst zwart boven het groen.
