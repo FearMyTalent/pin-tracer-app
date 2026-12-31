@@ -2,6 +2,9 @@ name: App bouwen
 on:
   workflow_dispatch:
     inputs:
+      alleen_tests:  # sneller, als de app zelf niet veranderd is
+        type: boolean
+        default: false
       mac:  # macos-26-intel is langzamer, maar soms wel vrij
         default: macos-26
       vergelijk:  # commit van een vorige versie: meet de snelheid van beide op dezelfde Mac
@@ -36,16 +39,20 @@ jobs:
           path: PinTracer.ipa
           if-no-files-found: error
           retention-days: 7
-      - name: Schermafbeelding maken
+      - name: Simulator klaarzetten
         run: |
           xcodebuild -project PinTracer.xcodeproj -scheme PinTracer -configuration Debug \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build build
           UDID=$(xcrun simctl list devices available | grep -E 'iPhone .*Pro Max' | tail -1 | grep -oE '[0-9A-F-]{36}')
           xcrun simctl bootstatus "$UDID" -b
+          mkdir screenshots
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+      - name: Schermafbeeldingen maken
+        if: ${{ !inputs.alleen_tests }}
+        run: |
           xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/PinTracer.app
           xcrun simctl privacy "$UDID" grant location nl.golfgps.app
-          mkdir screenshots
           shot() {  # naam, plek, startargumenten
             local name=$1 place=$2; shift 2
             xcrun simctl location "$UDID" set "$place"
@@ -101,10 +108,9 @@ jobs:
           xcrun simctl ui "$UDID" content_size large
           xcrun simctl privacy "$UDID" revoke location nl.golfgps.app
           shot geenlocatie 51.495807,5.405653 -demoHole 6
-          echo "UDID=$UDID" >> "$GITHUB_ENV"
       - name: Op de knoppen tikken
         run: |
-          xcrun simctl uninstall "$UDID" nl.golfgps.app  # begin met een lege app
+          xcrun simctl uninstall "$UDID" nl.golfgps.app || true  # begin met een lege app
           # Zonder nieuwe metingen toont de app na 30 seconden terecht "Geen gps". Een echte iPhone blijft meten.
           while true; do
             for lon in 5.4095130 5.4095131; do xcrun simctl location "$UDID" set 51.491289,$lon; sleep 2; done

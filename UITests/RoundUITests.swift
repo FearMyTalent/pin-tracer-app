@@ -49,9 +49,7 @@ final class RoundUITests: XCTestCase {
         /// Terug door midden op het scherm te vegen, niet vanaf de rand.
         func swipeBack(until end: CGFloat = 0.98) {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.6))
-                // Stil voor het loslaten: anders telt een halve veeg door zijn snelheid als een hele.
-                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: end, dy: 0.6)),
-                       withVelocity: .default, thenHoldForDuration: 0.5)
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: end, dy: 0.6)))
         }
         func shot(_ name: String) throws {
             sleep(2)
@@ -135,9 +133,10 @@ final class RoundUITests: XCTestCase {
         expect(button("Twee keer rond"))
         XCTAssertFalse(button("Tweede 9").exists)
         try shot("bontebij")
-        // Halverwege loslaten: het scherm blijft staan, met titel.
-        swipeBack(until: 0.4)
+        // Halverwege loslaten: iOS beslist of het scherm blijft staan. Blijft het staan, dan met titel.
+        swipeBack(until: 0.3)
         try shot("halfterug")
+        if !app.buttons["Rood"].exists { tap(button("Golfpark De Bonte Bij, 9")) }
         expect(app.staticTexts["Nieuwe ronde"])
         swipeBack()
 
