@@ -161,6 +161,7 @@ private fun Distance(model: Model, round: Round, fixLocation: () -> Unit, openMa
     val sides = state.front?.let { front -> state.back?.let { front to it } }
     val sidesText = sides?.let { "${it.first} voor, ${it.second} achter" }
     val note = state.note ?: "wind".takeIf { state.club != null && state.withWind }
+    val byMeters = state.byMeters?.takeIf { state.note == null }
     val isFromTee = state.missing != null || state.note?.startsWith("vanaf") == true
     when {
         // Een tik helpt als de locatie uit staat.
@@ -173,18 +174,24 @@ private fun Distance(model: Model, round: Round, fixLocation: () -> Unit, openMa
             Label(state.note.orEmpty(), 7, color = PhotoGold)
         }
         state.isFlag || sides == null -> {
-            Label(listOfNotNull(if (state.isFlag) "tot de vlag" else "op de green", note).joinToString(", "), 7.4, top(63).then(fade), PhotoGold)
+            val middle = byMeters?.let { "op meters $it" } ?: note
+            Label(listOfNotNull(if (state.isFlag) "tot de vlag" else "op de green", middle).joinToString(", "), 7.4, top(63).then(fade), PhotoGold)
             if (sidesText != null) Label(sidesText, 7.4, top(71).then(fade))
         }
         else -> Row(top(62), Arrangement.spacedBy(if (note == null) 9.u else 3.u), Alignment.CenterVertically) {
             Box(fade) { Side(sides.first, "voor") }
-            note?.let { Label(it, 7, color = PhotoGold) }
+            if (byMeters != null) Column(
+                Modifier.clearAndSetSemantics { contentDescription = "Op meters: $byMeters" }, Arrangement.spacedBy((-1).u), Alignment.CenterHorizontally,
+            ) {
+                Label(byMeters, 8.6, color = PhotoGold, weight = 700)
+                Label("op meters", 5.6, color = PhotoGold)
+            } else note?.let { Label(it, 7, color = PhotoGold) }
             Box(fade) { Side(sides.second, "achter") }
         }
     }
     Row(top(82.5), Arrangement.spacedBy(2.5.u), Alignment.CenterVertically) {
         state.club?.let {
-            Label(it, 9.6, Modifier.background(Gold, CircleShape).padding(horizontal = 5.5.u, vertical = 1.u).semantics { contentDescription = "Neem $it" }, Forest, 800)
+            Label(it, 9.6, Modifier.background(Gold, CircleShape).padding(horizontal = 5.5.u, vertical = 1.u).semantics { contentDescription = listOfNotNull("Neem $it", state.reason).joinToString(". ") }, Forest, 800)
         }
         // Het tikvlak loopt door tot de rand van het scherm.
         Tap("Kaart van de hole", Modifier.size(if (state.club == null) 30.u else 18.u, 17.5.u), true, RectangleShape, Color.Transparent, openMap) {

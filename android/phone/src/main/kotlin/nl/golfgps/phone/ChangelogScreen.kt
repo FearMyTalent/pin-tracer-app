@@ -11,6 +11,16 @@ private class Version(val number: String, val date: String, val changes: List<St
 /** Wat er per versie nieuw is. Nieuwe versie: bovenaan toevoegen en versionName in build.gradle.kts ophogen. */
 private val versions = listOf(
     Version(
+        "0.12", "31 december 2026", listOf(
+            "Nieuw: Caddie. Naast de club op meters zie je het advies, met de reden erbij. Uit te zetten bij Info en instellingen",
+            "De caddie denkt aan water en bunkers bij de green, en aan een slag die iets te kort komt",
+            "Smalle fairway, of water of out of bounds ernaast? Dan raadt hij de driver vaak af",
+            "Tik op de kaart waar je heen wilt slaan: het advies geldt dan voor dat punt",
+            "De driver alleen nog vanaf de tee, en in een bunker een club die eruit komt",
+            "Kou telt mee: dan komt je bal minder ver",
+        ),
+    ),
+    Version(
         "0.11", "31 december 2026", listOf(
             "Scorekaart: strafslagen, chips en putts staan per hole in een eigen kolom",
             "Onder de holes staat een gouden regel met al je totalen",

@@ -192,6 +192,16 @@ class RoundTest {
             tap("Sluit de kaart")
             rule.onNodeWithContentDescription("Midden green $middle meter").assertIsDisplayed()
         }
+        // Out of bounds vlak naast de fairway: geen driver, wat de wind ook doet, met de club op meters erbij.
+        rule.runOnUiThread { model.start(model.courses.first { it.id == "loonsche-duynen" }, Loop.B, isFull = true); model.change { it.select(14) } }
+        val narrow = model.hole!!
+        val tee = narrow.tees.getValue(Tee.YELLOW)
+        measureAt(tee, "Midden green ${greenDistances(tee, narrow.green).middle} meter")
+        rule.onNodeWithContentDescription("Op meters: D").assertIsDisplayed()
+        shot("29-caddie")
+        rule.runOnUiThread { model.receive(Packet(model.phone.copy(showsCaddie = false), model.rounds)) }
+        assertEquals("D" to null, model.display().let { it.club to it.byMeters })
+        rule.runOnUiThread { model.receive(Packet(model.phone.copy(showsCaddie = true), model.rounds)) }
         play("best-golf", 4, "20-voorbeeld-tee")
         play("best-golf", 4, "21-voorbeeld-halverwege", 168.0)
         play("best-golf", 4, "22-voorbeeld-bij-green", 40.0)
@@ -228,8 +238,9 @@ class RoundTest {
         val before = model.phone
         rule.runOnUiThread { model.receive(Packet(before.copy(measuresShots = true), model.rounds)) }
         fun middle(place: Coordinate) = "Midden green ${greenDistances(place, hole.green).middle} meter"
-        val first = hole.before(290.0)
-        val second = hole.before(110.0)
+        // De driver is alleen het advies vanaf de tee.
+        val first = hole.tees.getValue(Tee.YELLOW)
+        val second = hole.before(distance(first, centroid(hole.green)) - 180)
         measureAt(first, middle(first))
         swipe(up = true)
         tap("Slag erbij")

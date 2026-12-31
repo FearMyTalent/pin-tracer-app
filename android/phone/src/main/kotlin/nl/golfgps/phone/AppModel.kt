@@ -24,6 +24,7 @@ import nl.golfgps.core.Tee
 import nl.golfgps.core.advice
 import nl.golfgps.core.isAtGreen
 import nl.golfgps.core.isAtNextTee
+import nl.golfgps.core.isOnTee
 import nl.golfgps.core.mergeRounds
 import nl.golfgps.core.reading
 import nl.golfgps.core.rounded
@@ -76,6 +77,8 @@ class AppModel(context: Context) {
     var showsHazards by store.saved("showsHazards") { false }
     var showsClubs by store.saved("showsClubs") { true }
     var showsWind by store.saved("showsWind") { true }
+    /** Uit: het advies kijkt alleen naar de afstand. */
+    var showsCaddie by store.saved("showsCaddie") { true }
     var showsSlope by store.saved("showsSlope") { true }
     var showsPenalties by store.saved("showsPenalties") { true }
     var showsPutts by store.saved("showsPutts") { false }
@@ -102,6 +105,8 @@ class AppModel(context: Context) {
     var shotNote by mutableStateOf<ShotNote?>(null)
         private set
     private var tappedAt = Instant.MIN
+    /** Het punt waar de laatste slag naartoe ging. */
+    private var aimedAt: Coordinate? = null
     private var wasAtGreen = false
     /** Holes waar de speler niet verder wilde: daar vraagt de app het niet nog een keer. */
     private var stays = emptySet<Int>()
@@ -179,7 +184,11 @@ class AppModel(context: Context) {
     /** Een slag erbij. Met slagen meten aan onthoudt de app ook waar je staat. */
     fun addStroke(kind: StrokeKind, seat: Int) {
         score { it.addStroke(kind, seat) }
-        if (!measuresShots || seat != 0) return
+        if (seat != 0) return
+        aimedAt = target
+        // Na je slag geldt weer de green.
+        if (kind != StrokeKind.PENALTY) target = null
+        if (!measuresShots) return
         if (kind == StrokeKind.PENALTY) {
             if (shotNote?.state == ShotNote.State.WAITING) shotNote = null
             return
@@ -206,13 +215,14 @@ class AppModel(context: Context) {
             location.problem != null || Instant.now() > tappedAt.plusSeconds(10) -> ShotNote.State.FAILED
             else -> return
         }
-        if (place != null) score { it.setMark(note.hole, note.stroke, Mark(place, if (note.isPlain) advisedClub(place) else null)) }
+        if (place != null) score { it.setMark(note.hole, note.stroke, Mark(place, if (note.isPlain) advisedClub(place, note.stroke) else null)) }
         shotNote = note.copy(state = state)
     }
 
-    private fun advisedClub(place: Coordinate): String? {
+    private fun advisedClub(place: Coordinate, strokes: Int): String? {
         val hole = hole?.takeIf { showsClubs } ?: return null
-        return advice(place, hole, clubs, if (showsWind) weather.wind(course, now) else null, flag)?.club?.name
+        val isOnTee = hole.tees[round?.tee]?.let { isOnTee(place, it, strokes) } ?: false
+        return advice(place, hole, clubs, if (showsWind) weather.wind(course, now) else null, flag, aimedAt, isOnTee, showsCaddie)?.club?.name
     }
 
     /** Je sloeg met een andere club dan het advies. */
@@ -321,7 +331,7 @@ class AppModel(context: Context) {
     }
 
     /** Wat het horloge van de telefoon moet weten. */
-    fun packet() = Packet(PhoneData(player, clubMeters, bag, showsClubs, flags, measuresShots), shared)
+    fun packet() = Packet(PhoneData(player, clubMeters, bag, showsClubs, showsCaddie, flags, measuresShots), shared)
 
     /** Slagen en rondes van het horloge. */
     fun receive(packet: Packet) {

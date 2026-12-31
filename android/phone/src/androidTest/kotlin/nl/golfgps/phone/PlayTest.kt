@@ -102,6 +102,7 @@ class PlayTest {
             model.tee = Tee.YELLOW
             model.showsSimple = false
             model.measuresShots = false
+            model.showsCaddie = true
             model.weather.demo = Wind(7.0, 320.0)
         }
     }
@@ -392,6 +393,8 @@ class PlayTest {
         expect("verwijder de meting")
         tap("Clublijst uitklappen")
         button("8i, 120 meter").performScrollTo().performClick()
+        // Het advies geldt nu voor dit punt.
+        find(shown("Naar jouw punt").or(shown("Let op")))
         shot("meten")
         map.performTouchInput { click(percentOffset(0.4f, 0.45f)) }
         gone("verwijder de meting")
@@ -471,6 +474,15 @@ class PlayTest {
         demo(16, "haverleij")
         expect("Niet op de baan")
         shot("haverleij")
+        // Out of bounds vlak naast de fairway: geen driver, behalve zonder caddie.
+        demo(14, "loonsche-duynen")
+        expect("Op meters: D")
+        expect("OB langs de fairway")
+        shot("caddie")
+        rule.runOnIdle { model.showsCaddie = false }
+        expect("Advies: D")
+        gone("Op meters")
+        rule.runOnIdle { model.showsCaddie = true }
         demo(4, "bonte-bij", tee = Tee.BLUE)
         assertEquals(Tee.YELLOW, model.round?.tee)
         shot("bontebijhole")

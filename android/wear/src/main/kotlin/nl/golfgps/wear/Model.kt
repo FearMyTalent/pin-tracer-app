@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import nl.golfgps.core.Advice
 import nl.golfgps.core.Coordinate
 import nl.golfgps.core.Course
 import nl.golfgps.core.Fix
@@ -23,6 +24,7 @@ import nl.golfgps.core.advice
 import nl.golfgps.core.contains
 import nl.golfgps.core.distance
 import nl.golfgps.core.greenDistances
+import nl.golfgps.core.isOnTee
 import nl.golfgps.core.mergeRounds
 import nl.golfgps.core.reading
 import nl.golfgps.core.shot
@@ -49,6 +51,10 @@ data class Display(
     val back: Int? = null,
     val isFlag: Boolean = false,
     val club: String? = null,
+    /** De club die alleen bij de meters past, als dat een andere is. */
+    val byMeters: String? = null,
+    /** Waarom het advies een andere club is. */
+    val reason: String? = null,
     val withWind: Boolean = false,
     val note: String? = null,
     /** Waarom er vanaf de tee gemeten wordt, als er geen plek bekend is. */
@@ -152,7 +158,7 @@ class Model(val courses: List<Course>, private val dir: File, private val clock:
             this.tap = tap.copy(state = Tap.State.MISSED)
         } else if (place != null) {
             val hole = course.holes[tap.hole - 1]
-            val club = if (tap.isPlain && phone.showsClubs) advice(place, hole, phone.clubs, wind, phone.flags[tap.hole])?.club?.name else null
+            val club = if (tap.isPlain && phone.showsClubs) advise(place, hole, round, tap.stroke)?.club?.name else null
             this.tap = tap.copy(state = Tap.State.PLACED)
             change { it.setMark(tap.hole, tap.stroke, Mark(place, club)) }
         }
@@ -242,6 +248,11 @@ class Model(val courses: List<Course>, private val dir: File, private val clock:
         change { it.copy(player = data.player) }
     }
 
+    private fun advise(place: Coordinate, hole: Hole, round: Round, strokes: Int): Advice? = advice(
+        place, hole, phone.clubs, wind, phone.flags[hole.number],
+        isOnTee = hole.tees[round.tee]?.let { isOnTee(place, it, strokes) } ?: false, isCaddie = phone.showsCaddie,
+    )
+
     fun display(): Display {
         val round = round ?: return Display()
         val hole = course.holes[round.hole - 1]
@@ -260,12 +271,12 @@ class Model(val courses: List<Course>, private val dir: File, private val clock:
         val flag = phone.flags[round.hole]
         val isStale = place != null && (reading is Reading.Searching || reading is Reading.Poor)
         val advice = if (isStale || place == null || !phone.showsClubs) null
-        else advice(from, hole, phone.clubs, wind, flag)
+        else advise(from, hole, round, round.strokes[round.hole] ?: 0)
         return Display(
             from = from,
             toGo = flag?.let { distance(from, it).roundToInt() } ?: green.middle,
             front = green.front, back = green.back, isFlag = flag != null,
-            club = advice?.club?.name, withWind = wind != null, isStale = isStale,
+            club = advice?.club?.name, byMeters = advice?.byMeters?.name?.takeIf { it != advice.club.name }, reason = advice?.text, withWind = wind != null, isStale = isStale,
             missing = if (place == null && reading != Reading.Away) problem ?: "zoekt gps" else null,
             note = when {
                 place == null -> "vanaf tee ${round.tee.label.lowercase()}"

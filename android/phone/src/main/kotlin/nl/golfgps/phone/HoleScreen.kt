@@ -108,11 +108,13 @@ import nl.golfgps.core.Round
 import nl.golfgps.core.StrokeKind
 import nl.golfgps.core.Wind
 import nl.golfgps.core.advice
+import nl.golfgps.core.bearing
 import nl.golfgps.core.distance
 import nl.golfgps.core.extraStrokes
 import nl.golfgps.core.greenDistances
 import nl.golfgps.core.hazardsAhead
 import nl.golfgps.core.measure
+import nl.golfgps.core.isOnTee
 import nl.golfgps.core.playDirection
 import nl.golfgps.core.points
 import java.time.Duration
@@ -173,7 +175,13 @@ private class Display(model: AppModel, hole: Hole, tee: Coordinate, wind: Wind?)
     val toFlag: Int? = origin?.let { from -> model.flag?.let { distance(from, it).roundToInt() } }
     /** Het grote getal: tot de vlag, of tot het midden van de green. */
     val toGo: Int? = toFlag ?: green?.middle
-    val advice: Advice? = if (model.showsClubs) origin?.let { advice(it, hole, model.clubs, wind, model.flag) } else null
+    val advice: Advice? = if (model.showsClubs) origin?.let {
+        advice(it, hole, model.clubs, wind, model.flag, model.target, isOnTee(it, tee, model.round?.strokes?.get(hole.number) ?: 0), model.showsCaddie)
+    } else null
+    /** De kant die je op slaat: naar je eigen punt, of zoals de hole loopt. */
+    val aim: Double = (origin ?: tee).let { from ->
+        model.target?.takeIf { advice?.reason is Advice.Reason.Target }?.let { bearing(from, it) } ?: playDirection(from, hole)
+    }
     val title = if (toFlag == null) "Midden green" else "Vlag"
 }
 
@@ -270,7 +278,9 @@ private fun Playing(
                 if (model.note.isNotEmpty()) NoteLine(model.note, onNote)
                 Distances(state, hole)
                 // Ook zonder actuele plek: als de regel verdwijnt, verspringt de kaart.
-                if (wind != null) WindLine(wind, playDirection(state.origin ?: tee, hole), state.toGo, state.isStale)
+                val reason = state.advice?.text
+                if (reason != null) ReasonLine(reason, wind, state.aim, state.isStale)
+                else if (wind != null) WindLine(wind, state.aim, state.toGo, state.isStale)
             }
             if (round.partners.isNotEmpty()) SeatPicker(round, seat) { seat = it }
             StrokeCounter(round, hole, seat, isSimple)
@@ -444,8 +454,6 @@ private fun MapPanel(
             if (model.showsClubs) ClubStrip(opensClubs, state.advice?.club, { opensClubs = !opensClubs }) { onSheet(Sheet.CLUBS) }
         }
         // Boven de knoppen, zodat die blijven staan als er een melding bij komt.
-        val advice = state.advice
-        if (!state.isStale && advice?.avoided != null) HazardWarning(advice)
         if (state.notice != null) Box(Modifier.fillMaxWidth(), Alignment.Center) { Notice(state) }
         ShotBar()
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -522,22 +530,6 @@ private fun SlopeLegend(isNarrow: Boolean) = Row(
     Text("Steil", style = bold)
 }
 
-@Composable
-private fun HazardWarning(advice: Advice) = Box(Modifier.fillMaxWidth(), Alignment.Center) {
-    val avoided = advice.avoided ?: return@Box
-    val trouble = "${avoided.name} komt in ${if (advice.hazard == HazardKind.WATER) "het water" else "een bunker"}"
-    Row(
-        Modifier.clip(CircleShape).background(OverPhoto).heightIn(min = 36.dp).padding(horizontal = 14.dp),
-        Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Warning, null, Modifier.size(20.dp), PhotoGold)
-        Text(
-            if (advice.club == avoided) "Let op: $trouble" else "$trouble: neem ${advice.club.name}",
-            color = PhotoGold, style = Type.small, fontWeight = FontWeight.Bold,
-        )
-    }
-}
-
 /** Knoppen per club. Goud is het advies tot de vlag, crème de gekozen club. */
 @Composable
 private fun ClubStrip(isOpen: Boolean, advice: Club?, onToggle: () -> Unit, onEdit: () -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -611,7 +603,8 @@ private fun Distances(state: Display, hole: Hole) = Column(Modifier.fillMaxWidth
     val front = green?.front.orDash()
     val back = green?.back.orDash()
     val label = if (green == null) "Afstand onbekend" else "${state.title} ${state.toGo} meter, voor $front, achter $back"
-    Box(Modifier.fillMaxWidth()) {
+    // Hoog genoeg voor twee adviesvlakken: anders verspringt de kaart als er een bij komt.
+    Box(Modifier.fillMaxWidth().heightIn(min = if (state.advice == null) 0.dp else 104.dp)) {
         Column(Modifier.align(Alignment.Center).clearAndSetSemantics { contentDescription = label }, horizontalAlignment = Alignment.CenterHorizontally) {
             Text(state.title, color = Caption, style = Type.small)
             val size = if (LocalConfiguration.current.screenHeightDp < 700) 54 else if (isLowScreen()) 64 else 76
@@ -633,15 +626,29 @@ private fun Distances(state: Display, hole: Hole) = Column(Modifier.fillMaxWidth
                 }
             }
         }
-        val club = state.advice?.club
-        if (club != null) Column(
-            Modifier.align(Alignment.CenterEnd).width(76.dp).clip(RoundedCornerShape(18.dp)).background(Gold).padding(vertical = 8.dp)
-                .clearAndSetSemantics { contentDescription = "Advies: ${club.name}, ${club.meters} meter" },
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text("Advies", style = Type.small)
-            Text(club.name, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold)
-            Text("${club.meters} m", style = Type.small)
+        val advice = state.advice
+        if (advice != null) Column(Modifier.align(Alignment.CenterEnd), Arrangement.spacedBy(4.dp)) {
+            val club = advice.club
+            val differs = club != advice.byMeters
+            val tile = Modifier.width(76.dp)
+            if (differs) Column(
+                tile.clip(RoundedCornerShape(12.dp)).background(SoftSage).padding(vertical = 2.dp)
+                    .clearAndSetSemantics { contentDescription = "Op meters: ${advice.byMeters.name}" },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text("Op meters", fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium)
+                Text(advice.byMeters.name, fontSize = 16.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold)
+            }
+            Column(
+                tile.clip(RoundedCornerShape(18.dp)).background(Gold).padding(vertical = if (differs) 3.dp else 8.dp)
+                    .clearAndSetSemantics { contentDescription = "Advies: ${club.name}, ${club.meters} meter" },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                val small = if (differs) Type.small.copy(fontSize = 13.sp, lineHeight = 15.sp) else Type.small
+                Text("Advies", style = small)
+                Text(club.name, fontSize = if (differs) 26.sp else 30.sp, lineHeight = if (differs) 28.sp else 36.sp, fontWeight = FontWeight.Bold)
+                Text("${club.meters} m", style = small)
+            }
         }
     }
     // Onder het adviesvlak, want ernaast past hij niet op een smalle telefoon.
@@ -677,10 +684,25 @@ private fun NoteDialog(hole: Int, note: String, onDismiss: () -> Unit, onSave: (
     )
 }
 
+/** Waarom dit het advies is. Op de plek van de windregel, met de wind er klein naast: zo verspringt de kaart niet. */
+@Composable
+private fun ReasonLine(reason: String, wind: Wind?, direction: Double, isStale: Boolean) = Row(
+    Modifier.fillMaxWidth().alpha(if (isStale) 0.4f else 1f).clip(CircleShape).background(SoftSage).heightIn(min = 34.dp).padding(horizontal = 14.dp),
+    Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
+) {
+    val bold = Type.small.copy(fontWeight = FontWeight.Bold)
+    Text(reason, Modifier.weight(1f), style = bold, maxLines = 2)
+    val speed = wind?.speed?.roundToInt() ?: 0
+    if (wind != null && speed > 0) {
+        Icon(Icons.Up, null, Modifier.size(18.dp).rotate(wind.turn(direction).toFloat()))
+        Text("$speed m/s", Modifier.semantics { contentDescription = "Wind $speed meter per seconde" }, style = bold)
+    }
+}
+
 /** Wind ten opzichte van de speelrichting: pijltje omhoog is wind mee. */
 @Composable
 private fun WindLine(wind: Wind, direction: Double, meters: Int?, isStale: Boolean) = Row(
-    Modifier.fillMaxWidth().heightIn(min = 28.dp).alpha(if (isStale) 0.4f else 1f),
+    Modifier.fillMaxWidth().heightIn(min = 34.dp).alpha(if (isStale) 0.4f else 1f),
     Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
 ) {
     val speed = wind.speed.roundToInt()

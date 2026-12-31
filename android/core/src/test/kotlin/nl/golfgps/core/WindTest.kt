@@ -21,11 +21,14 @@ class WindTest {
         // Over het noorden heen.
         assertEquals(Wind.Side.AGAINST, Wind(5.0, 350.0).side(10.0))
         assertEquals(150, Wind(0.0, 0.0).plays(150, 0.0))
+        // Bij 5 graden komt de bal minder ver, warmer dan 20 telt niet.
+        assertEquals(155, Wind(0.0, 0.0, 5.0).plays(150, 0.0))
+        assertEquals(150, Wind(0.0, 0.0, 30.0).plays(150, 0.0))
     }
 
     @Test fun readsOpenMeteo() {
-        val answer = """{"latitude":51.5,"current_units":{"wind_speed_10m":"m/s"},"current":{"time":"2026-12-29T13:15","interval":900,"wind_speed_10m":4.27,"wind_direction_10m":231}}"""
-        assertEquals(Wind(4.27, 231.0), Wind.fromOpenMeteo(answer))
+        val answer = """{"latitude":51.5,"current_units":{"wind_speed_10m":"m/s"},"current":{"time":"2026-12-29T13:15","interval":900,"temperature_2m":3.5,"wind_speed_10m":4.27,"wind_direction_10m":231}}"""
+        assertEquals(Wind(4.27, 231.0, 3.5), Wind.fromOpenMeteo(answer))
         assertFails { Wind.fromOpenMeteo("""{"error":true}""") }
     }
 

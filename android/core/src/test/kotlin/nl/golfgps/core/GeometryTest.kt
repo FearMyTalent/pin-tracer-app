@@ -1,5 +1,8 @@
 package nl.golfgps.core
 
+import nl.golfgps.core.Advice.Place
+import nl.golfgps.core.Advice.Reason
+import nl.golfgps.core.Advice.Trouble
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -71,32 +74,82 @@ class GeometryTest {
         assertFalse(isAtNextTee(at(8, 150), at(25, 150), hole))
     }
 
-    @Test fun adviceAvoidsWaterAndBunkers() {
-        fun hole(vararg hazards: Hazard) = hole(3, square(0, 150, 10), hazards = hazards.toList())
-        fun check(expected: List<Any?>?, hole: Hole, vararg clubs: Club, from: Int = 0) =
-            assertEquals(expected, advice(at(0, from), hole, clubs.toList())?.let { listOf(it.club.name, it.avoided?.name, it.hazard) })
+    @Test fun adviceLooksFurtherThanTheMeters() {
+        fun hole(vararg hazards: Hazard, at: Int = 150, half: Int = 10) = hole(3, square(0, at, half), hazards = hazards.toList())
+        fun water(y: Int, half: Int = 5) = Hazard(HazardKind.WATER, square(0, y, half))
         val driver = Club("D", 200)
         val hybrid = Club("5h", 168)
         val seven = Club("7i", 135)
         val eight = Club("8i", 110)
-        val water = Hazard(HazardKind.WATER, square(0, 128, 5))
-        val bunker = Hazard(HazardKind.BUNKER, square(0, 128, 5))
-
-        check(listOf("7i", null, null), hole(), driver, hybrid, seven, eight)
-        check(listOf("5h", "7i", HazardKind.WATER), hole(water), driver, hybrid, seven, eight)
-        check(listOf("8i", "7i", HazardKind.BUNKER), hole(bunker), driver, seven, eight)
-        check(listOf("8i", "7i", HazardKind.WATER), hole(bunker, water), seven, eight)
+        val bag = listOf(driver, Club("3w", 180), hybrid, Club("6i", 150), seven, eight, Club("PW", 95), Club("GW", 80), Club("SW", 60))
+        fun check(
+            hole: Hole, clubs: List<Club>, byMeters: String, club: String, reason: Reason? = null, risk: Trouble? = null,
+            to: Int? = null, isOnTee: Boolean = false,
+        ) {
+            val result = advice(player, hole, clubs, target = to?.let { at(0, it) }, isOnTee = isOnTee)
+            assertEquals(listOf(byMeters, club, reason, risk), result?.let { listOf(it.byMeters.name, it.club.name, it.reason, it.risk) })
+        }
+        val old = listOf(driver, hybrid, seven, eight)
+        check(hole(), old, "7i", "7i")
+        // Water voor de green: de langere club.
+        check(hole(water(128)), old, "7i", "5h", Reason.Danger(Trouble.WATER, Place.Front))
         // Alleen de driver blijft droog, maar die gaat ver over de green heen: dan alleen waarschuwen.
-        check(listOf("7i", "7i", HazardKind.WATER), hole(water), driver, seven)
-        // Landt op de green, vlak achter de bunker.
-        check(listOf("6i", null, null), hole(bunker), Club("6i", 142))
+        check(hole(water(128)), listOf(driver, seven), "7i", "7i", risk = Trouble.WATER)
+        // Water achter de green: de kortere.
+        val two = listOf(Club("6i", 158), Club("7i", 145))
+        check(hole(), two, "7i", "6i", Reason.ReachesGreen)
+        check(hole(water(172)), two, "7i", "7i")
+        // Naar je eigen punt: liever te kort dan erlangs. Een punt vlakbij telt niet.
+        check(hole(), bag, "6i", "PW", Reason.Target(100), to = 100)
+        check(hole(), bag, "6i", "8i", Reason.Target(125), to = 125)
+        check(hole(), bag, "6i", "6i", Reason.Target(150), to = 150)
+        check(hole(water(100)), bag, "6i", "SW", Reason.Target(112), to = 112)
+        check(hole(), bag, "6i", "6i", to = 15)
+        // Driver alleen vanaf de tee.
+        check(hole(at = 210), bag, "D", "D", isOnTee = true)
+        check(hole(at = 210), bag, "D", "3w", Reason.TeeOnly)
+        check(hole(water(190, 8), at = 300), bag, "D", "6i", Reason.Danger(Trouble.WATER, Place.Ahead(200)), isOnTee = true)
+        // In een bunker.
+        val bunker = Hazard(HazardKind.BUNKER, square(0, 0, 5))
+        check(hole(bunker, at = 20, half = 5), bag, "SW", "SW")
+        check(hole(bunker, at = 40, half = 5), bag, "SW", "GW", Reason.InBunker)
+        check(hole(bunker, at = 165, half = 5), bag, "5h", "6i", Reason.InBunker)
         // Te dichtbij voor een volle slag.
-        check(listOf("8i", null, null), hole(Hazard(HazardKind.BUNKER, square(0, 170, 5))), eight, from = 60)
-        check(null, hole(water), seven, from = 150)
-        assertNull(advice(player, hole(water), emptyList()))
+        check(hole(Hazard(HazardKind.BUNKER, square(0, 60, 5)), at = 30), bag, "SW", "SW")
+        assertNull(advice(at(0, 150), hole(), bag))
+        assertNull(advice(player, hole(), emptyList()))
         // De vlag achter op de green vraagt een langere club dan het midden.
         assertEquals(hybrid, advice(player, hole(), listOf(hybrid, seven), flag = at(0, 158))?.club)
-        assertEquals(seven, advice(player, hole(), listOf(hybrid, seven), wind = null, flag = at(0, 142))?.club)
+        assertEquals(seven, advice(player, hole(), listOf(hybrid, seven), flag = at(0, 142))?.club)
+    }
+
+    @Test fun caddieKeepsTheDriverInTheBag() {
+        fun block(west: Int, east: Int) = listOf(at(west, 100), at(east, 100), at(east, 260), at(west, 260))
+        fun check(
+            club: String, reason: Reason?, isCaddie: Boolean = true, water: List<Coordinate>? = null, fairway: List<Coordinate>? = null,
+            boundary: List<Coordinate> = emptyList(),
+        ) {
+            val hole = hole(4, square(0, 330, 10), hazards = listOfNotNull(water?.let { Hazard(HazardKind.WATER, it) }))
+                .copy(fairways = listOfNotNull(fairway), boundary = boundary)
+            val clubs = listOf(Club("D", 200), Club("3w", 180), Club("7i", 135))
+            assertEquals(club to reason, advice(player, hole, clubs, isOnTee = true, isCaddie = isCaddie)?.let { it.club.name to it.reason })
+        }
+        check("D", null)
+        // Water of out of bounds langs de baan: de driver waaiert verder uit.
+        check("3w", Reason.Danger(Trouble.WATER, Place.Along), water = block(13, 60))
+        check("D", null, water = block(35, 60))
+        check("3w", Reason.Danger(Trouble.OUT_OF_BOUNDS, Place.Along), boundary = listOf(at(-200, -50), at(13, -50), at(13, 400), at(-200, 400)))
+        // Een smalle en een gewone fairway.
+        check("3w", Reason.NarrowFairway, fairway = block(-8, 8))
+        check("D", null, fairway = block(-15, 15))
+        // Zonder caddie telt alleen de afstand.
+        check("D", null, isCaddie = false, water = block(13, 60))
+    }
+
+    @Test fun driverOnlyFromTheTee() {
+        assertTrue(isOnTee(at(0, 40), player, 0) && !isOnTee(at(0, 60), player, 0))
+        // Een getopte bal, en opnieuw vanaf de tee.
+        assertTrue(!isOnTee(at(0, 40), player, 1) && isOnTee(at(0, 5), player, 2))
     }
 
     @Test fun playsTowardsTheBendFirst() {

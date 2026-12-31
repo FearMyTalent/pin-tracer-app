@@ -17,7 +17,7 @@ android {
         minSdk = 26
         targetSdk = 37
         versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 0)
-        versionName = "0.11" // gelijk aan de bovenste versie in ChangelogScreen.kt
+        versionName = "0.12" // gelijk aan de bovenste versie in ChangelogScreen.kt
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {

@@ -38,6 +38,10 @@ data class Hole(
     val green: List<Coordinate>,
     val tees: Map<Tee, Coordinate>,
     val hazards: List<Hazard>,
+    /** Leeg als de fairway niet op de kaart staat. */
+    val fairways: List<List<Coordinate>> = emptyList(),
+    /** De grens van het baanterrein. Leeg als die niet betrouwbaar op de kaart staat. */
+    val boundary: List<Coordinate> = emptyList(),
 )
 
 class CourseError(missing: String) : Exception("Ontbreekt: $missing")
@@ -67,6 +71,7 @@ internal val lenientJson = Json { ignoreUnknownKeys = true }
 @Serializable
 private class CourseFile(
     val id: String, val name: String, val checkedOn: String, val ratings: List<Rating>, val features: List<Feature>,
+    val boundary: List<List<Double>> = emptyList(),
 ) {
     fun hole(number: Int): Hole {
         val shapes = features.filter { it.properties.hole == number }
@@ -87,6 +92,8 @@ private class CourseFile(
                 HazardKind.entries.firstOrNull { it.name.lowercase() == shape.properties.kind }
                     ?.let { Hazard(it, shape.geometry.points) }
             },
+            fairways = shapes.filter { it.properties.kind == "fairway" }.map { it.geometry.points },
+            boundary = boundary.map { (lon, lat) -> Coordinate(lat, lon) },
         )
     }
 }

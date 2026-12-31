@@ -38,7 +38,7 @@ class Weather {
         // Op een kilometer nauwkeurig: het weermodel is niet fijner.
         val lat = (place.lat * 100).roundToInt() / 100.0
         val lon = (place.lon * 100).roundToInt() / 100.0
-        val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=wind_speed_10m,wind_direction_10m&wind_speed_unit=ms"
+        val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=wind_speed_10m,wind_direction_10m,temperature_2m&wind_speed_unit=ms"
         val wind = try {
             withContext(Dispatchers.IO) {
                 val connection = URL(url).openConnection() as HttpURLConnection

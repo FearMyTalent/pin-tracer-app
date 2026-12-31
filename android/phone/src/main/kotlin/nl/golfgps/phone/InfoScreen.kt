@@ -57,7 +57,9 @@ fun InfoScreen(onClose: () -> Unit) = Page("Info en instellingen", onClose, "Slu
             Line()
             Toggle("Clubs en advies", model.showsClubs) { model.showsClubs = it }
             Line()
-            Toggle("Wind in het advies", model.showsWind, model.showsClubs) { model.showsWind = it }
+            Toggle("Caddie", model.showsCaddie, model.showsClubs) { model.showsCaddie = it }
+            Line()
+            Toggle("Wind en kou in het advies", model.showsWind, model.showsClubs) { model.showsWind = it }
             Line()
             Toggle("Helling van de green", model.showsSlope, model.showsClubs) { model.showsSlope = it }
         }
@@ -113,8 +115,13 @@ private val manual = listOf(
     "Tik op de kaart om te meten hoe ver iets is. Tik op het witte richtpunt om de meting weg te halen.",
     "Tik op Green voor de helling: donkergroen is vlak, goud is steiler en roestbruin is 4 graden of meer. De pijlen wijzen naar beneden, een stip is bijna vlak. Tussen twee lijnen zit 10 cm hoogte. Kleine glooiingen zie je niet, en een green die na 2022 is verbouwd klopt niet. Hole 2 van De Loonsche Duynen is nieuwer dan de meting: daar zie je geen helling.",
     "Sleep daar de vlag naar waar hij vandaag staat. Het grote getal en het advies gelden dan tot de vlag. Naast de green loslaten zet hem terug in het midden.",
-    "Komt de club van het advies in het water of een bunker, dan noemt de app een andere. Hij gaat uit van een rechte slag met de afstand uit Mijn tas.",
-    "Het advies rekent met de wind in de speelrichting van de hole; pijltje omhoog is wind mee. Het is een verwachting voor de omgeving, elke 5 minuten opgehaald: tussen de bomen kan het anders zijn. Zonder internet telt de wind niet mee.",
+    "Caddie uit: het advies is de club die het best bij de afstand past. De driver krijg je alleen vanaf de tee.",
+    "Caddie aan: het advies denkt met je mee en vertelt waarom. Ook een slag die 10% korter komt of scheef gaat telt mee, net als water, bunkers en out of bounds. Daarom is het soms een langere club, en met water achter de green een kortere. Is de fairway smal of ligt er water of OB langs, dan is het vaak geen driver.",
+    "Voor out of bounds gebruikt de app de grens van het baanterrein. Witte palen op de baan zelf kent hij niet. Bij De Bonte Bij ontbreken die grens en de fairways op de kaart.",
+    "Wil je bewust kort blijven? Tik op de kaart waar je heen wilt: het advies geldt dan voor dat punt, tot je volgende slag of tot je het weghaalt.",
+    "In een bunker bij de green is het advies van de caddie je sand wedge, of een langere wedge als de vlag verder weg staat. Ver van de green krijg je geen hout, hybride of lang ijzer. De app ziet niet hoe hoog de rand is, of er bomen staan en of je in hoog gras ligt. Net naast de green op kort gras is putten vaak veiliger dan chippen.",
+    "Vul in Mijn tas je gemiddelde afstand in, niet je beste slag. Anders kom je steeds te kort.",
+    "Het advies rekent met wind en kou. Pijltje omhoog is wind mee. Het is een verwachting voor de omgeving, elke 5 minuten opgehaald: tussen de bomen kan het anders zijn. Zonder internet tellen wind en kou niet mee.",
     "Staat Slagen meten aan? De app vult de club van het advies in. Sloeg je met een andere, tik dan op de gouden knop in de balk. Een misser of een slag met slechte gps telt niet mee. Je ingevulde afstand verandert alleen als je op Neem over tikt.",
     "Sta je bij de volgende tee, dan vraagt de app of je verder wilt. Dat kan alleen als de app open is.",
     "Klopt de afstand niet of hangt hij vast? Tik op de gouden knop en kies Gps opnieuw.",

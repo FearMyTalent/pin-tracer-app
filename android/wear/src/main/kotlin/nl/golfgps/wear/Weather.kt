@@ -15,7 +15,7 @@ import java.util.Locale
 suspend fun fetchWind(course: Course): Wind? = withContext(Dispatchers.IO) {
     // Op een kilometer nauwkeurig: het weermodel is niet fijner.
     val place = centroid(course.holes[0].green).let { "latitude=%.2f&longitude=%.2f".format(Locale.ROOT, it.lat, it.lon) }
-    val url = URL("https://api.open-meteo.com/v1/forecast?$place&current=wind_speed_10m,wind_direction_10m&wind_speed_unit=ms")
+    val url = URL("https://api.open-meteo.com/v1/forecast?$place&current=wind_speed_10m,wind_direction_10m,temperature_2m&wind_speed_unit=ms")
     try {
         val connection = url.openConnection() as HttpURLConnection
         connection.connectTimeout = 10_000

@@ -34,6 +34,13 @@ internal fun distanceToLine(p: Coordinate, line: List<Coordinate>): Double =
 fun bearing(from: Coordinate, to: Coordinate): Double =
     plane(from)(to).let { (atan2(it.x, it.y) * 180 / PI + 360) % 360 }
 
+/** Het punt op zoveel meter, in een kompasrichting. */
+internal fun point(meters: Double, bearing: Double, from: Coordinate): Coordinate {
+    val unit = plane(from)(Coordinate(from.lat + 1, from.lon + 1))
+    val angle = bearing * PI / 180
+    return Coordinate(from.lat + meters * cos(angle) / unit.y, from.lon + meters * sin(angle) / unit.x)
+}
+
 /** Zwaartepunt van het vlak. */
 fun centroid(ring: List<Coordinate>): Coordinate {
     // Rekenen ten opzichte van het eerste punt, anders gaat de precisie verloren.
@@ -109,6 +116,12 @@ fun isAtGreen(p: Coordinate, hole: Hole): Boolean =
 fun isAtNextTee(p: Coordinate, tee: Coordinate, from: Hole): Boolean =
     distance(p, tee) <= 25 && distance(p, tee) < distance(p, centroid(from.green)) && !isAtGreen(p, from)
 
+/**
+ * Nog op de tee. De markers staan soms ver van de tee op de kaart, maar na je eerste slag telt alleen de tee zelf:
+ * daar sla je na een verloren bal opnieuw.
+ */
+fun isOnTee(p: Coordinate, tee: Coordinate, strokes: Int): Boolean = distance(p, tee) <= if (strokes == 0) 50 else 15
+
 /** Boog dwars over de hole. Elk punt van `arc` ligt op `meters` van de speler. */
 data class DistanceMark(val meters: Int, val arc: List<Coordinate>)
 
@@ -136,12 +149,7 @@ fun distanceMark(meters: Int, from: Coordinate, hole: Hole): DistanceMark {
         val t = (-along + sqrt(along * along - length2 * (a.x * a.x + a.y * a.y - r * r))) / length2
         Point(a.x + t * dx, a.y + t * dy)
     } ?: path.last()
-    val direction = atan2(cross.x, cross.y)
-    val unit = flat(Coordinate(from.lat + 1, from.lon + 1))
-    val arc = (-20..20 step 5).map { side ->
-        val angle = direction + side / r
-        Coordinate(from.lat + r * cos(angle) / unit.y, from.lon + r * sin(angle) / unit.x)
-    }
+    val arc = (-20..20 step 5).map { side -> point(r, (atan2(cross.x, cross.y) + side / r) * 180 / PI, from) }
     return DistanceMark(meters, arc)
 }
 

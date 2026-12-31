@@ -36,6 +36,8 @@ data class PhoneData(
     val bag: Bag = Bag(),
     /** Uit bij wedstrijden waar advies niet mag (golfregel 4.3a). */
     val showsClubs: Boolean = true,
+    /** Uit: het advies kijkt alleen naar de afstand. */
+    val showsCaddie: Boolean = true,
     /** Verplaatste vlag per hole van de lopende ronde. */
     val flags: Map<Int, Coordinate> = emptyMap(),
     /** De plus onthoudt ook waar je staat. */
