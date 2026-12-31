@@ -258,16 +258,16 @@ class RoundTest {
         rule.onNodeWithText(club).assertIsDisplayed()
         rule.onNodeWithText("${before.clubMeters[club]} m").assertIsDisplayed()
         shot("17-club-kiezen")
-        rule.onNodeWithText("8i").performClick()
+        rule.onNodeWithText("5h").performClick()
         // Terug bij je slagen, niet bij de afstand.
-        rule.onNodeWithContentDescription("Club van deze slag: 8i").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Club van deze slag: 5h").assertIsDisplayed()
         rule.onNodeWithContentDescription("Slagen: 2").assertIsDisplayed()
-        assertEquals("8i", model.round?.mark(1, 1)?.club)
+        assertEquals("5h", model.round?.mark(1, 1)?.club)
         // Terugvegen uit de lijst laat de club zoals hij was.
-        tap("Club van deze slag: 8i")
+        tap("Club van deze slag: 5h")
         rule.onRoot().performTouchInput { swipeRight(startX = width * 0.1f, durationMillis = 200) }
         rule.waitUntil("Komt niet terug bij de slagen", 5_000) { rule.onAllNodesWithContentDescription("Slagen: 2").fetchSemanticsNodes().isNotEmpty() }
-        assertEquals("8i", model.round?.mark(1, 1)?.club)
+        assertEquals("5h", model.round?.mark(1, 1)?.club)
         // Zonder gps: de slag telt wel, de plek niet.
         Thread.sleep(6_000)
         tap("Slag erbij")
