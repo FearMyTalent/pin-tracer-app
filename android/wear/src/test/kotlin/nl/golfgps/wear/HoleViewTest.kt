@@ -64,6 +64,13 @@ class HoleViewTest {
         }
     }
 
+    @Test fun `ingezoomd houden de lijnen in beeld hun getal`() {
+        val hole = courses.first { it.id == "best-golf" }.holes[3]
+        val view = HoleView(hole.tees.getValue(Tee.YELLOW), hole)
+        val seen = view.arcs(Camera().moved(2.5f, Offset(50f, 40f))).filter { it.label != null }.map { it.meters }
+        assertEquals(listOf(150, 200, 250), seen)
+    }
+
     @Test fun `zoomen houdt de plek onder je vinger vast en schuiven stopt bij de rand`() {
         val finger = Offset(60f, 30f)
         val near = Camera().moved(2f, finger)

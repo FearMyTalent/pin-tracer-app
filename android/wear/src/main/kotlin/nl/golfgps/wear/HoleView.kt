@@ -118,9 +118,11 @@ class HoleView(from: Coordinate, private val hole: Hole, start: Coordinate = fro
             }
             val end = if (side > 0) points.last() else points.first()
             val width = if (mark.meters < 100) 9.5f else 12.5f
-            val middle = end + Offset(side * (width / 2 + 1), 0f)
-            val label = Rect(middle.x - width / 2, middle.y - 4, middle.x + width / 2, middle.y + 4)
-                .takeIf { isOnScreen(it) && taken.none(it::overlaps) }
+            // Ingezoomd valt het getal naast de boog vaak buiten het scherm: dan op de boog zelf.
+            val onArc = if (camera.isZoomed) listOf(points[6], if (side > 0) points.first() else points.last()) else emptyList()
+            val label = (listOf(end + Offset(side * (width / 2 + 1), 0f)) + onArc)
+                .map { Rect(it.x - width / 2, it.y - 4, it.x + width / 2, it.y + 4) }
+                .firstOrNull { isOnScreen(it) && taken.none(it::overlaps) }
             label?.let(taken::add)
             MapArc(mark.meters, points, label)
         }
