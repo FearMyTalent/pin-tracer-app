@@ -13,6 +13,7 @@ struct HoleScreen: View {
     @AppStorage("showsHazards") private var showsHazards = false
     @AppStorage("showsClubs") private var showsClubs = true
     @AppStorage("showsWind") private var showsWind = true
+    @AppStorage("showsCaddie") private var showsCaddie = true
     @AppStorage("showsSlope") private var showsSlope = true
     @AppStorage("showsPenalties") private var showsPenalties = true
     @AppStorage("showsPutts") private var showsPutts = false
@@ -67,7 +68,7 @@ struct HoleScreen: View {
 
     private func screen(_ hole: Hole, _ tee: Coordinate) -> some View {
         let wind = showsWind && showsClubs ? model.weather.wind(on: model.course, now: model.now) : nil
-        let state = Display(model: model, hole: hole, tee: tee, wind: wind), advice = showsClubs ? state.advice : nil
+        let state = Display(model: model, hole: hole, tee: tee, wind: wind, isCaddie: showsCaddie), advice = showsClubs ? state.advice : nil
         return VStack(spacing: 0) {
             if isSimple {
                 simpleHeader(hole)
@@ -961,7 +962,7 @@ private struct Display {
     /// De kant die je op slaat: naar je eigen punt, of zoals de hole loopt.
     let aim: Double
 
-    init(model: AppModel, hole: Hole, tee: Coordinate, wind: Wind?) {
+    init(model: AppModel, hole: Hole, tee: Coordinate, wind: Wind?, isCaddie: Bool) {
         let reading = model.reading
         var origin = reading.origin(tee: tee) ?? tee
         let fromTee = "vanaf tee \(model.round?.tee.label.lowercased() ?? "")"
@@ -1000,7 +1001,7 @@ private struct Display {
         toFlag = model.flag.map { Int(distance(origin, $0).rounded()) }
         let advice = GolfCore.advice(
             from: origin, hole: hole, clubs: model.clubs, wind: wind, flag: model.flag, target: model.target,
-            isOnTee: isOnTee(origin, tee, strokes: model.round?.strokes[hole.number] ?? 0), isCaddie: model.isCaddie)
+            isOnTee: isOnTee(origin, tee, strokes: model.round?.strokes[hole.number] ?? 0), isCaddie: isCaddie)
         self.advice = advice
         if case .target? = advice?.reason, let target = model.target {
             aim = bearing(from: origin, to: target)

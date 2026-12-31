@@ -73,6 +73,8 @@ jobs:
           shot advies 51.493649,5.413551 -demoHole 11 -demoWind 320 -showsHazards YES
           shot adviestee 51.495441,5.404173 -demoHole 6 -demoWind 320
           shot punt 51.495807,5.405653 -demoHole 6 -demoWind 320 -demoTarget YES
+          shot caddie 52.0,5.0 -demoHole 14 -demoCourse loonsche-duynen -demoWind 320
+          shot zondercaddie 52.0,5.0 -demoHole 14 -demoCourse loonsche-duynen -demoWind 320 -showsCaddie NO
           shot groepkaart 51.495807,5.405653 -demoHole 6 -demoPartners YES -demoCard YES
           shot groepsimpel 51.495807,5.405653 -demoHole 6 -demoPartners YES -showsSimple YES
           shot volgende 51.495767,5.406627 -demoHole 6 -demoWind 90

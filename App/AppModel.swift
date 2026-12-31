@@ -190,14 +190,12 @@ final class AppModel {
         }
     }
 
-    var isCaddie: Bool { UserDefaults.standard.bool(forKey: "showsCaddie") }
-
     private func advisedClub(from place: Coordinate, on hole: Hole) -> String? {
         guard UserDefaults.standard.bool(forKey: "showsClubs"), let round else { return nil }
         let wind = UserDefaults.standard.bool(forKey: "showsWind") ? weather.wind(on: course, now: now) : nil
         // De slag zelf is al geteld.
         let isOnTee = hole.tees[round.tee].map { GolfCore.isOnTee(place, $0, strokes: (round.strokes[round.hole] ?? 1) - 1) } ?? false
-        return advice(from: place, hole: hole, clubs: clubs, wind: wind, flag: flag, target: aimedAt, isOnTee: isOnTee, isCaddie: isCaddie)?.club.name
+        return advice(from: place, hole: hole, clubs: clubs, wind: wind, flag: flag, target: aimedAt, isOnTee: isOnTee, isCaddie: UserDefaults.standard.bool(forKey: "showsCaddie"))?.club.name
     }
 
     /// Je gemeten slagen per club.
