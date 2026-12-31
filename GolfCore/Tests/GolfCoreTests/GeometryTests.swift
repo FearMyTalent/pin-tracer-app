@@ -114,6 +114,31 @@ private func square(_ x: Double, _ y: Double, half: Double) -> [Coordinate] {
         #expect(advice(from: player, hole: hole(), clubs: [hybrid, seven], flag: at(0, 142))?.club == seven)
     }
 
+    @Test func caddieKeepsTheDriverInTheBag() {
+        let driver = Club(name: "D", meters: 200), wood = Club(name: "3w", meters: 180), iron = Club(name: "7i", meters: 135)
+        func block(_ west: Double, _ east: Double) -> [Coordinate] { [at(west, 100), at(east, 100), at(east, 260), at(west, 260)] }
+        func check(
+            _ club: Club, _ reason: Advice.Reason?, isCaddie: Bool = true, water: [Coordinate] = [], fairway: [Coordinate] = [], boundary: [Coordinate] = [],
+            line: Int = #line
+        ) {
+            let hole = Hole(
+                number: 1, par: 4, strokeIndex: 1, lengths: [:], line: [], green: square(0, 330, half: 10), tees: [:],
+                hazards: water.isEmpty ? [] : [Hazard(kind: .water, outline: water)], fairways: fairway.isEmpty ? [] : [fairway], boundary: boundary)
+            let result = advice(from: player, hole: hole, clubs: [driver, wood, iron], isOnTee: true, isCaddie: isCaddie)
+            #expect(result?.club == club && result?.reason == reason, "regel \(line): \(String(describing: result))")
+        }
+        check(driver, nil)
+        // Water of out of bounds langs de baan: de driver waaiert verder uit.
+        check(wood, .hazard(.water, .along), water: block(13, 60))
+        check(driver, nil, water: block(35, 60))
+        check(wood, .hazard(.outOfBounds, .along), boundary: [at(-200, -50), at(13, -50), at(13, 400), at(-200, 400)])
+        // Een smalle en een gewone fairway.
+        check(wood, .narrowFairway, fairway: block(-8, 8))
+        check(driver, nil, fairway: block(-15, 15))
+        // Zonder caddie telt alleen de afstand.
+        check(driver, nil, isCaddie: false, water: block(13, 60))
+    }
+
     @Test func driverOnlyFromTheTee() {
         #expect(isOnTee(at(0, 40), player, strokes: 0) && !isOnTee(at(0, 60), player, strokes: 0))
         // Een getopte bal, en opnieuw vanaf de tee.

@@ -15,8 +15,12 @@ public func suggestedClub(for meters: Int, from clubs: [Club]) -> Club? {
 }
 
 public struct Advice: Equatable, Sendable {
+    public enum Trouble: Equatable, Sendable { case water, bunker, outOfBounds }
+
     public enum Place: Equatable, Sendable {
         case front, side, behind
+        /// Links of rechts van waar de bal komt.
+        case along
         /// Ver voor de green, op zoveel meter van de speler.
         case ahead(Int)
     }
@@ -26,7 +30,9 @@ public struct Advice: Equatable, Sendable {
         case target(Int)
         case inBunker
         /// Een andere club zou hier in terechtkomen.
-        case hazard(HazardKind, Place)
+        case hazard(Trouble, Place)
+        /// De fairway is te smal voor de driver.
+        case narrowFairway
         /// De driver kan alleen vanaf de tee.
         case teeOnly
         /// Langer: ook een mindere slag haalt de green.
@@ -41,16 +47,17 @@ public struct Advice: Equatable, Sendable {
     /// `nil` als het advies gewoon bij de meters past, ook als wind en kou meetellen.
     public let reason: Reason?
     /// Hier komt ook de club van het advies in terecht: er is geen betere.
-    public let risk: HazardKind?
+    public let risk: Trouble?
 }
 
 private let longClubs: Set = ["D", "3w", "5w", "7w", "3h", "4h", "5h", "3i", "4i", "5i"]
 
 /// Clubadvies naar de vlag, het midden van de green of het punt dat de speler aantikte. `nil` zonder clubs of als je op de green staat.
-/// Per club telt niet alleen de goede slag, maar ook een die iets korter of langer komt. De club met de minste kans op verlies wint.
-// shortcut: hoe vaak een slag korter of langer komt en wat een misser kost, is een schatting. Eigen cijfers kunnen zodra er genoeg gemeten slagen zijn.
+/// Per club telt niet alleen de goede slag, maar ook een die korter, langer of scheef gaat. De club met de minste kans op verlies wint.
+/// Zonder `isCaddie` telt alleen de afstand, met wind en kou.
+// shortcut: hoe vaak een slag korter, langer of scheef gaat en wat een misser kost, is een schatting. Eigen cijfers kunnen zodra er genoeg gemeten slagen zijn.
 public func advice(
-    from p: Coordinate, hole: Hole, clubs: [Club], wind: Wind? = nil, flag: Coordinate? = nil, target: Coordinate? = nil, isOnTee: Bool = false
+    from p: Coordinate, hole: Hole, clubs: [Club], wind: Wind? = nil, flag: Coordinate? = nil, target: Coordinate? = nil, isOnTee: Bool = false, isCaddie: Bool = true
 ) -> Advice? {
     guard !contains(hole.green, p) else { return nil }
     let toGo = distance(p, flag ?? centroid(hole.green))
@@ -68,7 +75,7 @@ public func advice(
         return kept.isEmpty ? clubs : kept
     }
     var allowed = only(clubs) { isOnTee || $0.name != "D" }
-    let isInBunker = !isOnTee && hole.hazards.contains { $0.kind == .bunker && contains($0.outline, p) }
+    let isInBunker = isCaddie && !isOnTee && hole.hazards.contains { $0.kind == .bunker && contains($0.outline, p) }
     if isInBunker {
         if toGoal <= 50 {
             let wedges = toGoal < 25 ? ["SW"] : ["GW", "PW", "SW"]
@@ -82,6 +89,8 @@ public func advice(
     // Zo ver komt elke club vandaag, met wind en kou.
     let factor = wind?.factor(toward: direction) ?? 1
     func reach(_ club: Club) -> Double { max(1, Double(club.meters) / factor) }
+    let nearest = allowed.min { (abs(reach($0) - toGoal), -$0.meters) < (abs(reach($1) - toGoal), -$1.meters) }!
+    guard isCaddie else { return Advice(club: nearest, byMeters: nearest, reason: targetReason, risk: nil) }
     // Dichterbij dan de kortste club sla je zachter: dan zegt de slagafstand niet waar de bal komt.
     let shortest = allowed.min { $0.meters < $1.meters }!
     guard toGoal >= reach(shortest) else {
@@ -98,14 +107,25 @@ public func advice(
         return arc[arc.count / 2]
     }
     /// Waar de bal in terechtkomt, met speling opzij. Water is erger dan een bunker.
-    func trouble(_ spot: Coordinate) -> HazardKind? {
+    func trouble(_ spot: Coordinate) -> Advice.Trouble? {
         guard !contains(hole.green, spot) else { return nil }
-        let margins: [(HazardKind, Double)] = [(.water, 12), (.bunker, 8)]
-        return margins.first { kind, margin in
+        func hits(_ kind: HazardKind, _ margin: Double) -> Bool {
             hole.hazards.contains {
                 $0.kind == kind && (contains($0.outline, spot) || distance(spot, toLine: $0.outline + $0.outline.prefix(1)) <= margin)
             }
-        }?.0
+        }
+        return isOut(spot) ? .outOfBounds : hits(.water, 12) ? .water : hits(.bunker, 8) ? .bunker : nil
+    }
+    // shortcut: de grens van het baanterrein staat voor out of bounds. Witte palen op de baan zelf staan niet op de kaart.
+    func isOut(_ spot: Coordinate) -> Bool { !hole.boundary.isEmpty && !contains(hole.boundary, spot) }
+    /// Gemiddelde breedte van de fairway waar de bal komt. `nil` als de fairway daar niet op de kaart staat.
+    func fairwayWidth(_ meters: Double) -> Double? {
+        let spots = [0.9, 1, 1.05].flatMap { part in
+            let r = meters * part, middle = bearing(from: p, to: spot(r, isStraight: false))
+            return stride(from: -30, through: 30, by: 2.5).map { point(r, toward: middle + $0 / r * 180 / .pi, from: p) }
+        }
+        let count = spots.count { spot in hole.fairways.contains { contains($0, spot) } }
+        return count == 0 ? nil : Double(count) * 2.5 / 3
     }
     /// Ongeveer hoeveel slagen het kost om hier te liggen.
     func loss(_ meters: Double, _ spot: Coordinate) -> Double {
@@ -116,19 +136,40 @@ public func advice(
         return min(left, 20) / 40 + max(0, left - 20) / 150 + miss
     }
 
-    struct Option { var club: Club, loss = 0.0, danger = 0.0, hits: [(meters: Double, kind: HazardKind)] = [], risk: HazardKind? }
+    let green = greenDistances(from: p, green: hole.green)
+    let front = Double(green.front ?? green.middle), back = Double(green.back ?? green.middle)
+    func place(_ meters: Double) -> Advice.Place {
+        meters > back ? .behind : meters >= front ? .side : meters > front - 40 ? .front : .ahead(Int((meters / 10).rounded()) * 10)
+    }
+
+    struct Option {
+        let club: Club
+        var loss = 0.0, risk: Advice.Trouble?, dangers: [(loss: Double, reason: Advice.Reason)] = []
+        var danger: Double { dangers.reduce(0) { $0 + $1.loss } }
+    }
     let options = allowed.map { club in
         var option = Option(club: club)
         let isStraight = !isOnGreen || reach(club) >= 0.85 * toGoal
         // Een goede slag, een mindere en een die net iets verder gaat.
         for (part, chance) in [(1.0, 0.5), (0.9, 0.35), (1.05, 0.15)] {
-            let meters = reach(club) * part, place = spot(meters, isStraight: isStraight)
-            option.loss += chance * loss(meters, place)
-            guard let kind = trouble(place) else { continue }
-            option.danger += chance * (kind == .water ? 1.6 : 0.4)
-            option.hits.append((meters, kind))
-            if part == 1 { option.risk = kind }
+            let meters = reach(club) * part, spot = spot(meters, isStraight: isStraight)
+            option.loss += chance * loss(meters, spot)
+            guard let trouble = trouble(spot) else { continue }
+            option.dangers.append((chance * (trouble == .outOfBounds ? 2 : trouble == .water ? 1.6 : 0.4), .hazard(trouble, place(meters))))
+            if part == 1 { option.risk = trouble }
         }
+        // En een die naar links of rechts gaat: hoe verder de club komt, hoe verder ernaast.
+        let meters = reach(club), middle = bearing(from: p, to: spot(meters, isStraight: isStraight))
+        let side: Advice.Place = meters >= front ? .side : .along
+        for (degrees, chance) in [(-8.5, 0.1), (-4, 0.2), (4, 0.2), (8.5, 0.1)] {
+            let spot = point(meters, toward: middle + degrees, from: p)
+            if isOut(spot) {
+                option.dangers.append((chance * 2, .hazard(.outOfBounds, side)))
+            } else if hole.hazards.contains(where: { $0.kind == .water && contains($0.outline, spot) }) {
+                option.dangers.append((chance * 1.6, .hazard(.water, side)))
+            }
+        }
+        if club.name == "D", let width = fairwayWidth(meters), width < 20 { option.dangers.append((0.3, .narrowFairway)) }
         return option
     }
     func best(_ total: (Option) -> Double) -> Option {
@@ -141,15 +182,8 @@ public func advice(
         if let targetReason { return targetReason }
         guard club != byMeters else { return nil }
         if isInBunker { return .inBunker }
-        if carefree.club != club, let hit = carefree.hits.first(where: { $0.kind == .water }) ?? carefree.hits.first {
-            let green = greenDistances(from: p, green: hole.green)
-            let front = Double(green.front ?? green.middle), back = Double(green.back ?? green.middle)
-            let place: Advice.Place = hit.meters > back ? .behind : hit.meters >= front ? .side
-                : hit.meters > front - 40 ? .front : .ahead(Int((hit.meters / 10).rounded()) * 10)
-            return .hazard(hit.kind, place)
-        }
+        if carefree.club != club, let danger = carefree.dangers.max(by: { $0.loss < $1.loss }) { return danger.reason }
         if byMeters.name == "D", !isOnTee { return .teeOnly }
-        let nearest = allowed.min { (abs(reach($0) - toGoal), -$0.meters) < (abs(reach($1) - toGoal), -$1.meters) }!
         return nearest == club ? nil : nearest.meters < club.meters ? .reachesGreen : .staysShort
     }
     return Advice(club: club, byMeters: byMeters, reason: reason(), risk: chosen.risk)

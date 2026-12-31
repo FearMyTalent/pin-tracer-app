@@ -557,21 +557,23 @@ struct HoleScreen: View {
 
     /// Waarom het advies een andere club is dan alleen op meters.
     private func reasonText(_ advice: Advice) -> String? {
-        if let risk = advice.risk { return "Let op: \(advice.club.name) komt in \(risk == .water ? "het water" : "een bunker")" }
+        if let risk = advice.risk { return "Let op: \(advice.club.name) komt \(risk == .water ? "in het water" : risk == .bunker ? "in een bunker" : "buiten de baan")" }
         switch advice.reason {
         case .target(let meters): return "Naar jouw punt, \(meters) m"
         case .inBunker: return "Je ligt in een bunker"
         case .hazard(let kind, let place):
-            let name = kind == .water ? "Water" : "Bunker"
+            let name = kind == .water ? "Water" : kind == .bunker ? "Bunker" : "OB"
             return switch place {
             case .front: "\(name) vóór de green"
             case .side: "\(name) naast de green"
             case .behind: "\(name) achter de green"
+            case .along: "\(name) langs de fairway"
             case .ahead(let meters): "\(name) op \(meters) m"
             }
+        case .narrowFairway: return "Smalle fairway"
         case .teeOnly: return "Driver alleen vanaf de tee"
         case .reachesGreen: return "Meer kans op de green"
-        case .staysShort: return "Korter is hier veiliger"
+        case .staysShort: return "Korter is hier beter"
         case nil: return nil
         }
     }
@@ -998,7 +1000,7 @@ private struct Display {
         toFlag = model.flag.map { Int(distance(origin, $0).rounded()) }
         let advice = GolfCore.advice(
             from: origin, hole: hole, clubs: model.clubs, wind: wind, flag: model.flag, target: model.target,
-            isOnTee: isOnTee(origin, tee, strokes: model.round?.strokes[hole.number] ?? 0))
+            isOnTee: isOnTee(origin, tee, strokes: model.round?.strokes[hole.number] ?? 0), isCaddie: model.isCaddie)
         self.advice = advice
         if case .target? = advice?.reason, let target = model.target {
             aim = bearing(from: origin, to: target)

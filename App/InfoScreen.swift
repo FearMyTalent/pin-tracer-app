@@ -10,6 +10,7 @@ struct InfoScreen: View {
     @AppStorage("showsHazards") private var showsHazards = false
     @AppStorage("showsClubs") private var showsClubs = true
     @AppStorage("showsWind") private var showsWind = true
+    @AppStorage("showsCaddie") private var showsCaddie = true
     @AppStorage("showsSlope") private var showsSlope = true
     @AppStorage("showsPenalties") private var showsPenalties = true
     @AppStorage("showsPutts") private var showsPutts = false
@@ -42,6 +43,7 @@ struct InfoScreen: View {
                     Toggle("Gele afstandslijnen", isOn: $showsLines)
                     Toggle("Afstand tot bunkers en water", isOn: $showsHazards)
                     Toggle("Clubs en advies", isOn: $showsClubs)
+                    Toggle("Caddie", isOn: $showsCaddie).disabled(!showsClubs)
                     Toggle("Wind en kou in het advies", isOn: $showsWind).disabled(!showsClubs)
                     Toggle("Helling van de green", isOn: $showsSlope).disabled(!showsClubs)
                 } header: {
@@ -75,9 +77,11 @@ struct InfoScreen: View {
                     Text("Tik op de kaart om te meten hoe ver iets is. Tik op het witte richtpunt om de meting weg te halen.")
                     Text("Tik op Green voor de helling: donkergroen is vlak, goud is steiler en roestbruin is 4 graden of meer. De pijlen wijzen naar beneden, een stip is bijna vlak. Tussen twee lijnen zit 10 cm hoogte. Kleine glooiingen zie je niet, en een green die na 2022 is verbouwd klopt niet. Hole 2 van De Loonsche Duynen is nieuwer dan de meting: daar zie je geen helling.")
                     Text("Sleep daar de vlag naar waar hij vandaag staat. Het grote getal en het advies gelden dan tot de vlag. Naast de green loslaten zet hem terug in het midden.")
-                    Text("Op meters is de club die het best bij de afstand past. Het advies denkt verder: ook een slag die 10% korter komt telt mee, en water en bunkers. Daarom is het soms een langere club, en met water achter de green een kortere. De driver krijg je alleen vanaf de tee.")
+                    Text("Caddie uit: het advies is de club die het best bij de afstand past. De driver krijg je alleen vanaf de tee.")
+                    Text("Caddie aan: het advies denkt met je mee en vertelt waarom. Ook een slag die 10% korter komt of scheef gaat telt mee, net als water, bunkers en out of bounds. Daarom is het soms een langere club, en met water achter de green een kortere. Is de fairway smal of ligt er water of OB langs, dan is het vaak geen driver.")
+                    Text("Voor out of bounds gebruikt de app de grens van het baanterrein. Witte palen op de baan zelf kent hij niet. Bij De Bonte Bij ontbreken die grens en de fairways op de kaart.")
                     Text("Wil je bewust kort blijven? Tik op de kaart waar je heen wilt: het advies geldt dan voor dat punt, tot je volgende slag of tot je het weghaalt.")
-                    Text("In een bunker bij de green is het advies je sand wedge, of een langere wedge als de vlag verder weg staat. Ver van de green krijg je geen hout, hybride of lang ijzer. De app ziet niet hoe hoog de rand is, of er bomen staan en of je in hoog gras ligt. Net naast de green op kort gras is putten vaak veiliger dan chippen.")
+                    Text("In een bunker bij de green is het advies van de caddie je sand wedge, of een langere wedge als de vlag verder weg staat. Ver van de green krijg je geen hout, hybride of lang ijzer. De app ziet niet hoe hoog de rand is, of er bomen staan en of je in hoog gras ligt. Net naast de green op kort gras is putten vaak veiliger dan chippen.")
                     Text("Vul in Mijn tas je gemiddelde afstand in, niet je beste slag. Anders kom je steeds te kort.")
                     Text("Het advies rekent met wind en kou. Pijltje omhoog is wind mee. Het is een verwachting voor de omgeving, elke 5 minuten opgehaald: tussen de bomen kan het anders zijn. Zonder internet tellen wind en kou niet mee.")
                     Text("Sta je bij de volgende tee, dan vraagt de app of je verder wilt. Dat kan alleen als de app open is.")

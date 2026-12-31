@@ -53,6 +53,14 @@ def outline(e):
     return ring[:-1] if ring[0] == ring[-1] else ring
 
 
+def inside(p, ring):
+    hit = False
+    for a, b in zip(ring, ring[1:] + ring[:1]):
+        if (a[1] > p[1]) != (b[1] > p[1]) and p[0] < a[0] + (p[1] - a[1]) / (b[1] - a[1]) * (b[0] - a[0]):
+            hit = not hit
+    return hit
+
+
 def length(line):
     return sum(math.dist(xy(a), xy(b)) for a, b in zip(line, line[1:]))
 
@@ -126,14 +134,22 @@ def build(course):
                 guessed += not known
         for p in dict.fromkeys(own.values()):
             add("tee", n, "Point", list(p), tees=[c for c in card if own[c] == p])
+        if int(row["par"]) > 3:
+            for _, ring in shapes("golf", "fairway"):
+                if gap(ring, line) <= 10:
+                    add("fairway", n, "Polygon", [ring + ring[:1]])
         for kind, ring in hazards:
             if gap(ring, line) <= 40:
                 add(kind, n, "Polygon", [ring + ring[:1]])
     print(f"{COURSES[course]}: {guessed} tees geschat")
     ratings = [{"gender": r["gender"], "part": r["part"], "tee": r["tee"], "cr": float(r["cr"]), "sr": int(r["sr"])}
                for r in csv.DictReader((ROOT / "data/ratings.csv").open()) if r["course"] == course]
+    # Loopt een hole over de grens, dan klopt die niet.
+    boundary = next((r for _, r in shapes("leisure", "golf_course") if all(inside(p, r) for _, l in lines for p in l)), None)
+    if not boundary:
+        print("  geen bruikbare grens")
     return {"type": "FeatureCollection", "id": course, "name": COURSES[course], "checkedOn": CHECKED_ON,
-            "ratings": ratings, "features": out}
+            "ratings": ratings, **({"boundary": boundary} if boundary else {}), "features": out}
 
 
 if __name__ == "__main__":

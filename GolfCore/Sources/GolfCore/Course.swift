@@ -27,6 +27,10 @@ public struct Hole: Sendable {
     public let line, green: [Coordinate]
     public let tees: [Tee: Coordinate]
     public let hazards: [Hazard]
+    /// Leeg als de fairway niet op de kaart staat.
+    public var fairways: [[Coordinate]] = []
+    /// De grens van het baanterrein. Leeg als die niet betrouwbaar op de kaart staat.
+    public var boundary: [Coordinate] = []
 }
 
 public enum CourseError: Error { case missing(String) }
@@ -48,6 +52,7 @@ public struct Course: Sendable {
         name = file.name
         checkedOn = file.checkedOn
         ratings = file.ratings
+        let boundary = (file.boundary ?? []).map { Coordinate(lat: $0[1], lon: $0[0]) }
         holes = try (1...18).map { number in
             let shapes = file.features.filter { $0.properties.hole == number }
             func first(_ kind: String) throws -> Feature {
@@ -71,7 +76,8 @@ public struct Course: Sendable {
                 line: hole.geometry.points, green: try first("green").geometry.points, tees: tees,
                 hazards: shapes.compactMap { shape in
                     HazardKind(rawValue: shape.properties.kind).map { Hazard(kind: $0, outline: shape.geometry.points) }
-                })
+                },
+                fairways: shapes.filter { $0.properties.kind == "fairway" }.map(\.geometry.points), boundary: boundary)
         }
         var drawn = Set<[Coordinate]>()
         hazards = holes.flatMap(\.hazards).filter { drawn.insert($0.outline).inserted }
@@ -81,6 +87,7 @@ public struct Course: Sendable {
 private struct File: Decodable {
     let id, name, checkedOn: String
     let ratings: [Rating]
+    let boundary: [[Double]]?
     let features: [Feature]
 }
 

@@ -30,7 +30,8 @@ De Android- en Wear OS-versies zijn testversies. Ze worden bij elke bouw automat
 
 **Clubadvies**
 - Advies uit je eigen tas van maximaal 14 clubs, met de reden erbij als het een andere club is dan op meters
-- Houdt rekening met water, bunkers, wind, kou en een slag die iets te kort komt
+- Caddie: houdt rekening met water, bunkers, out of bounds, smalle fairways en een slag die niet helemaal lukt. Uit te zetten
+- Rekent met wind en kou
 - Tik op de kaart waar je heen wilt: het advies geldt dan voor dat punt
 - Slagen meten: zie hoe ver je sloeg, en na 5 slagen je echte afstand per club
 

@@ -1,6 +1,6 @@
 """Haalt de vormen van een baan uit OpenStreetMap. Draaien: python3 tools/fetch_osm.py the-duke
 
-De uitkomst komt in data/osm-<baan>.json: alleen golf en water, met de punten erbij."""
+De uitkomst komt in data/osm-<baan>.json: alleen golf, water en de grens van de baan, met de punten erbij."""
 import json
 import sys
 import urllib.error
@@ -56,7 +56,7 @@ if __name__ == "__main__":
         out = []
         for (kind, number), e in sorted(found.items()):
             tags = e.get("tags", {})
-            if kind == "node" or not ("golf" in tags or tags.get("natural") == "water"):
+            if kind == "node" or not ("golf" in tags or tags.get("natural") == "water" or tags.get("leisure") == "golf_course"):
                 continue
             if kind == "way":
                 lines = [e["nodes"]]

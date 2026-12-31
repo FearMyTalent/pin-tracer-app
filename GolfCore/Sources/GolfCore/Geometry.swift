@@ -33,6 +33,12 @@ public func bearing(from: Coordinate, to: Coordinate) -> Double {
     return (atan2(p.x, p.y) * 180 / .pi + 360).truncatingRemainder(dividingBy: 360)
 }
 
+/// Het punt op zoveel meter, in een kompasrichting.
+func point(_ meters: Double, toward bearing: Double, from p: Coordinate) -> Coordinate {
+    let unit = plane(around: p)(Coordinate(lat: p.lat + 1, lon: p.lon + 1)), angle = bearing * .pi / 180
+    return Coordinate(lat: p.lat + meters * cos(angle) / unit.y, lon: p.lon + meters * sin(angle) / unit.x)
+}
+
 /// Zwaartepunt van het vlak.
 public func centroid(_ ring: [Coordinate]) -> Coordinate {
     // Rekenen ten opzichte van het eerste punt, anders gaat de precisie verloren.
@@ -158,11 +164,8 @@ public func distanceMark(_ meters: Int, from p: Coordinate, hole: Hole) -> Dista
         let t = (-along + (along * along - length2 * (a.x * a.x + a.y * a.y - r * r)).squareRoot()) / length2
         cross = (a.x + t * dx, a.y + t * dy)
     }
-    let direction = atan2(cross.x, cross.y)
-    let unit = flat(Coordinate(lat: p.lat + 1, lon: p.lon + 1))
     let arc = stride(from: -20.0, through: 20, by: 5).map { side in
-        let angle = direction + side / r
-        return Coordinate(lat: p.lat + r * cos(angle) / unit.y, lon: p.lon + r * sin(angle) / unit.x)
+        point(r, toward: (atan2(cross.x, cross.y) + side / r) * 180 / .pi, from: p)
     }
     return DistanceMark(meters: meters, arc: arc)
 }
