@@ -10,6 +10,12 @@ private class Version(val number: String, val date: String, val changes: List<St
 
 /** Wat er per versie nieuw is. Nieuwe versie: bovenaan toevoegen en versionName in build.gradle.kts ophogen. */
 private val versions = listOf(
+    Version(
+        "0.11", "31 december 2026", listOf(
+            "Scorekaart: strafslagen, chips en putts staan per hole in een eigen kolom",
+            "Onder de holes staat een gouden regel met al je totalen",
+        ),
+    ),
     Version("0.10.1", "30 december 2026", listOf("De balk van Slagen meten ligt niet meer over je eigen plek op de kaart")),
     Version(
         "0.10", "30 december 2026", listOf(

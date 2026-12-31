@@ -364,6 +364,7 @@ class PlayTest {
         shot("groepkaart")
         tap("Ik")
         expect("Baanhandicap ")
+        find(hasContentDescription("Totaal: par 9, 3 slagen, ten opzichte van par -6, 12 punten, 0 strafslagen"))
         shot("mijnkaart")
         tap("Terug")
         tap("Ronde afsluiten")
@@ -457,6 +458,16 @@ class PlayTest {
     @Test fun otherCoursesAndNextHole() {
         demo(9, "the-duke", at = Coordinate(51.7185, 5.5638))
         shot("duke")
+        // De kaart met alle negen kolommen, ook op een smalle telefoon.
+        rule.runOnIdle { model.showsPutts = true }
+        button("Totaal ").performClick()
+        for (title in listOf("Hole", "Par", "Slag", "+/-", "Extra", "Punt", "Straf", "Chip", "Putt")) find(hasText(title))
+        assertFalse(exists(hasText("Strafslagen")))
+        shot("kaartbreed")
+        find(shown("Totaal: par ")).performScrollTo()
+        shot("kaarttotaal")
+        tap("Sluit")
+        rule.runOnIdle { model.showsPutts = false }
         demo(16, "haverleij")
         expect("Niet op de baan")
         shot("haverleij")

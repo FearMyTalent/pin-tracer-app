@@ -73,6 +73,35 @@ fun Round.totals(course: Course): List<Total> {
     )
 }
 
+/** Extra kolommen op de kaart van een speler: wat aan staat bij de instellingen, en wat in deze ronde geteld is. */
+fun Round.kindColumns(showsPenalties: Boolean, showsPutts: Boolean): List<StrokeKind> = listOfNotNull(
+    StrokeKind.PENALTY.takeIf { showsPenalties || count(it) > 0 },
+    StrokeKind.CHIP.takeIf { showsPutts || count(it) > 0 },
+    StrokeKind.PUTT.takeIf { showsPutts || count(it) > 0 },
+)
+
+/** Gouden regel onder de kaart van een speler, vanaf de kolom Par. Par telt alleen de gespeelde holes. */
+class CardTotal(round: Round, course: Course, hasPoints: Boolean, kinds: List<StrokeKind>) {
+    private val score = round.score(course).takeIf { round.strokes.isNotEmpty() }
+    private val points = round.points(course)
+    private val counts = kinds.map { it to if (score == null) null else round.count(it) }
+
+    val cells = listOf(score?.par.orDash(), score?.strokes.orDash(), score?.toParText ?: "–") + if (hasPoints) listOf("", points.orDash()) else emptyList()
+    val kindCells = counts.map { it.second.orDash() }
+    /** Wat een schermlezer voorleest. */
+    val label = if (score == null) "Totaal: nog geen slagen" else "Totaal: " + (
+        listOf("par ${score.par}", "${score.strokes} slagen", "ten opzichte van par ${score.toParText}") +
+            listOfNotNull(points?.takeIf { hasPoints }?.let(::pointsText)) +
+            counts.map { (kind, count) ->
+                when (kind) {
+                    StrokeKind.CHIP -> "$count chips"
+                    StrokeKind.PUTT -> "$count putts"
+                    else -> "$count strafslagen"
+                }
+            }
+        ).joinToString()
+}
+
 /** Strafslagen, chips en putts, met een waarde per speler. Alleen de soorten die iemand heeft geteld. */
 fun kindTotals(seats: List<Round>): List<Total> =
     listOf("Strafslagen" to StrokeKind.PENALTY, "Chips" to StrokeKind.CHIP, "Putts" to StrokeKind.PUTT)

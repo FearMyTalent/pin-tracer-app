@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -50,7 +51,9 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -58,6 +61,7 @@ import nl.golfgps.core.Course
 import nl.golfgps.core.Hole
 import nl.golfgps.core.Loop
 import nl.golfgps.core.Round
+import nl.golfgps.core.StrokeKind
 import nl.golfgps.core.courseHandicap
 import nl.golfgps.core.extraStrokes
 import nl.golfgps.core.points
@@ -111,19 +115,36 @@ private fun Single(round: Round, course: Course, holes: List<Hole>, onSelect: ((
     handicapLine(round, course, loops, onSelect != null)?.let {
         Text(it, Modifier.fillMaxWidth().padding(top = 12.dp), style = Type.small, textAlign = TextAlign.Center)
     }
-    Titles(listOf("Hole", "Par", "Slagen", "+/-") + if (hasPoints) listOf("Extra", "Punten") else emptyList())
+    val model = LocalModel.current
+    val kinds = round.kindColumns(model.showsPenalties, model.showsPutts)
+    val isWide = kinds.isNotEmpty()
+    Titles(
+        listOf("Hole", "Par", if (isWide) "Slag" else "Slagen", "+/-") +
+            (if (hasPoints) listOf("Extra", if (isWide) "Punt" else "Punten") else emptyList()) +
+            kinds.map { if (it == StrokeKind.PENALTY) "Straf" else if (it == StrokeKind.CHIP) "Chip" else "Putt" },
+        isWide = isWide,
+    )
     Block {
         for (hole in holes) {
             if (hole != holes.first()) HorizontalDivider(color = Forest.copy(alpha = 0.15f))
             HoleRow(hole, listOf(round), listOf(toParText(hole, round)) + if (hasPoints) {
                 listOf(round.extraStrokes(hole, course).orDash(), round.points(hole, course).orDash())
-            } else emptyList(), onSelect)
+            } else emptyList(), onSelect, kinds.map { kind -> round.count(kind, onHole = hole.number).takeIf { it > 0 }.orDash() })
         }
+        CardTotalRow(CardTotal(round, course, hasPoints, kinds), isWide)
     }
-    val kinds = kindTotals(listOf(round))
-    if (kinds.isNotEmpty()) Block(Modifier.padding(top = 10.dp)) {
-        Row(Modifier.padding(vertical = 10.dp)) { for (kind in kinds) BigTotal(kind.title, kind.values[0], Forest) }
+}
+
+/** De kolom Hole is iets breder als er veel kolommen zijn: daar moet "Totaal" in passen. */
+private fun firstColumn(isWide: Boolean) = if (isWide) 1.25f else 1f
+
+@Composable
+private fun CardTotalRow(total: CardTotal, isWide: Boolean) = Row(Modifier.background(Gold).clearAndSetSemantics { contentDescription = total.label }) {
+    Box(Modifier.weight(firstColumn(isWide)).height(44.dp), Alignment.Center) {
+        Text("Totaal", fontSize = if (isWide) 12.sp else 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
     }
+    for (text in total.cells) Cell(text, isBold = true)
+    for (text in total.kindCells) Cell(text, isBold = true, shade = Forest.copy(alpha = 0.12f))
 }
 
 /** Met medespelers: de slagen naast elkaar. Tik op een naam voor de punten per hole. */
@@ -160,7 +181,7 @@ private fun RowScope.BigTotal(title: String, value: String, color: Color = Cream
 
 /** Kopjes boven de kolommen. Met `onOpen` kun je op de namen tikken, vanaf de derde kolom. */
 @Composable
-private fun Titles(titles: List<String>, onOpen: ((Int) -> Unit)? = null) = Row(
+private fun Titles(titles: List<String>, onOpen: ((Int) -> Unit)? = null, isWide: Boolean = false) = Row(
     Modifier.padding(top = 10.dp, bottom = 4.dp).heightIn(min = if (onOpen == null) 28.dp else 48.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
     titles.forEachIndexed { index, title ->
@@ -168,11 +189,11 @@ private fun Titles(titles: List<String>, onOpen: ((Int) -> Unit)? = null) = Row(
         val isName = onOpen != null && seat >= 0
         Text(
             title,
-            Modifier.weight(1f).then(
+            Modifier.weight(if (index == 0) firstColumn(isWide) else 1f).then(
                 if (isName) Modifier.clickable(role = Role.Button, onClickLabel = "Kaart van ${if (seat == 0) "jou" else title}") { onOpen(seat) }.padding(vertical = 14.dp)
                 else Modifier,
-            ).padding(horizontal = 2.dp),
-            PhotoGold, style = Type.small, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            ).padding(horizontal = if (isWide) 0.dp else 2.dp),
+            PhotoGold, style = if (isWide) Type.small.copy(fontSize = 12.sp) else Type.small, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
             fontWeight = if (isName) FontWeight.Bold else FontWeight.SemiBold, textDecoration = if (isName) TextDecoration.Underline else null,
         )
     }
@@ -180,26 +201,29 @@ private fun Titles(titles: List<String>, onOpen: ((Int) -> Unit)? = null) = Row(
 
 /** Regel van een hole: de slagen van elke speler, en wat er nog achter komt. */
 @Composable
-private fun HoleRow(hole: Hole, seats: List<Round>, more: List<String>, onSelect: ((Int) -> Unit)?) = Row(
+private fun HoleRow(hole: Hole, seats: List<Round>, more: List<String>, onSelect: ((Int) -> Unit)?, kinds: List<String> = emptyList()) = Row(
     Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}
         .then(if (onSelect == null) Modifier else Modifier.clickable(role = Role.Button, onClickLabel = "Open hole ${hole.number}") { onSelect(hole.number) }),
 ) {
-    Cell("${hole.number}")
+    Cell("${hole.number}", weight = firstColumn(kinds.isNotEmpty()))
     Cell("${hole.par}")
-    for (seat in seats) seat.strokes[hole.number].let { Cell(it.orDash(), toPar = it?.minus(hole.par) ?: 0) }
+    for (seat in seats) seat.strokes[hole.number].let { Cell(it.orDash(), toPar = it?.minus(hole.par) ?: 0, mark = if (kinds.isEmpty()) 34.dp else 30.dp) }
     for (text in more) Cell(text)
+    for (text in kinds) Cell(text, isBold = true, shade = Sage.copy(alpha = 0.24f))
 }
 
 /** Zoals op een papieren kaart: een rondje onder par, een vierkant erboven. */
 @Composable
-private fun RowScope.Cell(text: String, toPar: Int = 0) = Box(Modifier.weight(1f).height(44.dp), Alignment.Center) {
+private fun RowScope.Cell(
+    text: String, toPar: Int = 0, mark: Dp = 34.dp, weight: Float = 1f, isBold: Boolean = false, shade: Color = Color.Transparent,
+) = Box(Modifier.weight(weight).height(44.dp).background(shade), Alignment.Center) {
     Box(
-        Modifier.size(34.dp).then(
+        Modifier.size(mark).then(
             if (toPar < 0) Modifier.background(Gold, CircleShape)
             else if (toPar > 0) Modifier.border(2.dp, Forest.copy(alpha = 0.45f), RoundedCornerShape(6.dp)) else Modifier,
         ),
         Alignment.Center,
-    ) { Text(text, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible) }
+    ) { Text(text, fontWeight = if (isBold) FontWeight.Bold else null, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible) }
 }
 
 /** Gouden regel onder de holes, met een waarde per speler. */
