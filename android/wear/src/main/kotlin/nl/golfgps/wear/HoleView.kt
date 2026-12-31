@@ -20,20 +20,42 @@ import kotlin.math.sin
 /** Boog over de hole op `meters` van de speler. `label` is `null` als er geen plaats voor is. */
 class MapArc(val meters: Int, val points: List<Offset>, val label: Rect?)
 
+/** Welk stuk van de kaart je ziet: `zoom` keer vergroot, met `center` in het midden van het scherm. */
+data class Camera(val zoom: Float = 1f, val center: Offset = MIDDLE) {
+    val isZoomed get() = zoom > 1
+
+    /** Waar een plek van de hele kaart op het scherm staat. */
+    fun at(p: Offset) = MIDDLE + (p - center) * zoom
+
+    /** `factor` keer groter, waarbij de plek onder `around` blijft staan, en daarna `by` verschoven. Nooit buiten de hele kaart. */
+    fun moved(factor: Float, around: Offset = MIDDLE, by: Offset = Offset.Zero): Camera {
+        val next = (zoom * factor).coerceIn(1f, 4f)
+        val offset = center + (around - MIDDLE) * (1 / zoom - 1 / next) - by / next - MIDDLE
+        val room = 50 * (1 - 1 / next)
+        val far = offset.getDistance()
+        return Camera(next, MIDDLE + if (far > room) offset * (room / far) else offset)
+    }
+
+    companion object {
+        val MIDDLE = Offset(50f, 50f)
+    }
+}
+
 /**
- * Waar alles staat op de kaart van de hole, in honderdsten van de schermbreedte. Je speelt van onder naar boven, en van jou tot en
- * met de green past alles in een cirkel op het ronde scherm.
+ * Waar alles staat op de kaart van de hole, in honderdsten van de schermbreedte. Je speelt van onder naar boven, en van `start` tot
+ * en met de green past alles in een cirkel op het ronde scherm. `start` is jouw plek, of waar je stond toen je inzoomde: anders
+ * verspringt de kaart terwijl je loopt.
  */
-class HoleView(from: Coordinate, private val hole: Hole) {
+class HoleView(from: Coordinate, private val hole: Hole, start: Coordinate = from) {
     private val green = centroid(hole.green)
-    private val toGreen = distance(from, green)
-    // Een plat vlak in meters rond de speler.
-    private val origin = from
-    private val east = distance(from, Coordinate(from.lat, from.lon + 0.001)) * 1000
-    private val north = distance(from, Coordinate(from.lat + 0.001, from.lon)) * 1000
+    private val toGreen = distance(start, green)
+    // Een plat vlak in meters rond het begin.
+    private val origin = start
+    private val east = distance(start, Coordinate(start.lat, start.lon + 0.001)) * 1000
+    private val north = distance(start, Coordinate(start.lat + 0.001, start.lon)) * 1000
     // Vlak bij de green draait de kaart anders bij elke stap: dan telt de richting waarin de hole loopt.
-    private val up = (if (toGreen > 30) bearing(from, green) else bearing(hole.line[hole.line.size - 2], green)) * PI / 180
-    private val route = listOf(from) + hole.line.filter { distance(it, green) < toGreen }
+    private val up = (if (toGreen > 30) bearing(start, green) else bearing(hole.line[hole.line.size - 2], green)) * PI / 180
+    private val route = listOf(start) + hole.line.filter { distance(it, green) < toGreen }
     private val middle: Pair<Double, Double>
     private val scale: Double
 
@@ -65,19 +87,27 @@ class HoleView(from: Coordinate, private val hole: Hole) {
     val player = at(from)
     // Alleen van deze hole. Water vrijhouden is belangrijker dan een bunker.
     private val hazards = hole.hazards.map { (if (it.kind == HazardKind.WATER) 4 else 1) to it.outline.map(::at) }
-    private val placed = listOf(1, -1).map(::place).minBy { it.second }
-    val arcs: List<MapArc> = placed.first
+    private val marks = distanceMarks(from, hole)
+    // De kant van de getallen (1 is rechts) waar het minste onder verdwijnt. Die blijft bij het zoomen gelijk.
+    private val side = listOf(1, -1).minBy { side ->
+        // Het vakje liever niet over de hole zelf.
+        val path = route.map(::at).zipWithNext().flatMap { (a, b) -> (0..20).map { a + (b - a) * (it / 20f) } }
+        arcs(side, Camera()).sumOf { arc -> arc.label?.let(::covered) ?: 3 } + covered(box(side)) + 5 * path.count(box(side)::contains)
+    }
     /** Het vakje met de meters, aan de andere kant dan de getallen bij de bogen. */
-    val box: Rect = placed.third
+    val box: Rect = box(side)
 
-    /** De bogen met hun getal aan deze kant (1 is rechts), hoe slecht dat uitkomt, en het vakje. */
-    private fun place(side: Int): Triple<List<MapArc>, Int, Rect> {
-        val box = if (side > 0) BOX else BOX.translate(100 - BOX.left - BOX.right, 0f)
-        val taken = mutableListOf(box, CLOSE, Rect(player, 4f))
-        var cost = 0
+    fun arcs(camera: Camera = Camera()): List<MapArc> = arcs(side, camera)
+
+    private fun box(side: Int): Rect = if (side > 0) BOX else BOX.translate(100 - BOX.left - BOX.right, 0f)
+
+    private fun arcs(side: Int, camera: Camera): List<MapArc> {
+        val player = camera.at(player)
+        val scale = scale * camera.zoom
+        val taken = mutableListOf(box(side), CLOSE, Rect(player, 4f))
         val step = if (50 * scale >= 9) 50 else 100
-        val arcs = distanceMarks(origin, hole).filter { it.meters % step == 0 }.map { mark ->
-            val ahead = at(mark.arc[mark.arc.size / 2]) - player
+        return marks.filter { it.meters % step == 0 }.map { mark ->
+            val ahead = camera.at(at(mark.arc[mark.arc.size / 2])) - player
             val radius = ahead.getDistance().toDouble()
             val direction = atan2(ahead.y.toDouble(), ahead.x.toDouble())
             // Ook ver weg nog te zien.
@@ -90,18 +120,10 @@ class HoleView(from: Coordinate, private val hole: Hole) {
             val width = if (mark.meters < 100) 9.5f else 12.5f
             val middle = end + Offset(side * (width / 2 + 1), 0f)
             val label = Rect(middle.x - width / 2, middle.y - 4, middle.x + width / 2, middle.y + 4)
-            if (isOnScreen(label) && taken.none(label::overlaps)) {
-                taken += label
-                cost += covered(label)
-                MapArc(mark.meters, points, label)
-            } else {
-                cost += 3
-                MapArc(mark.meters, points, null)
-            }
+                .takeIf { isOnScreen(it) && taken.none(it::overlaps) }
+            label?.let(taken::add)
+            MapArc(mark.meters, points, label)
         }
-        // Het vakje liever niet over de hole zelf.
-        val path = route.map(::at).zipWithNext().flatMap { (a, b) -> (0..20).map { a + (b - a) * (it / 20f) } }
-        return Triple(arcs, cost + covered(box) + 5 * path.count(box::contains), box)
     }
 
     /** Hoeveel bunker of water van deze hole er onder dit vakje ligt. */
@@ -112,7 +134,8 @@ class HoleView(from: Coordinate, private val hole: Hole) {
     companion object {
         const val RADIUS = 33.0
         val CENTER = Offset(50f, 47f)
-        val CLOSE = Rect(37f, 84f, 63f, 100f)
+        /** Het kruisje, en als je bent ingezoomd ook de knop naar de hele hole. */
+        val CLOSE = Rect(36f, 84f, 64f, 100f)
         private val BOX = Rect(2.5f, 42.5f, 23.5f, 57.5f)
 
         /** Binnen het ronde scherm. */

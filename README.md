@@ -44,7 +44,7 @@ De Android- en Wear OS-versies zijn testversies. Ze worden bij elke bouw automat
 
 **Op je horloge**
 - Afstand tot voor, midden en achter, met clubadvies en wind
-- Luchtfoto van de hele hole met afstandslijnen vanaf jouw plek, bunkers en water
+- Luchtfoto van de hele hole met afstandslijnen vanaf jouw plek, bunkers en water. Je kunt inzoomen en schuiven
 - Slagen, strafslagen, chips en putts
 - Werkt zonder telefoon. Samen met de Android-app deelt het horloge rondes, tas, handicap en vlag. Dat kan alleen als beide apps met dezelfde sleutel zijn ondertekend
 

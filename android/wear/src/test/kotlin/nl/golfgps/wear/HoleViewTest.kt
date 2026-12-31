@@ -43,22 +43,55 @@ class HoleViewTest {
     }
 
     @Test fun `getallen vallen niet over elkaar of over het vakje, en blijven op het scherm`() = forAll { name, _, _, _, view ->
-        val labels = view.arcs.mapNotNull { it.label }
+        val labels = view.arcs().mapNotNull { it.label }
         for ((i, label) in labels.withIndex()) {
             assertTrue(HoleView.isOnScreen(label), name)
             assertTrue((labels.drop(i + 1) + view.box + HoleView.CLOSE).none(label::overlaps), name)
         }
         assertTrue(HoleView.isOnScreen(view.box), name)
         // Allemaal aan dezelfde kant, en het vakje aan de andere.
-        for (label in labels) if (view.arcs.size > 1) assertTrue(abs(label.center.x - view.box.center.x) > 10, name)
-        assertTrue(view.arcs.isEmpty() || labels.isNotEmpty(), name)
+        for (label in labels) if (view.arcs().size > 1) assertTrue(abs(label.center.x - view.box.center.x) > 10, name)
+        assertTrue(view.arcs().isEmpty() || labels.isNotEmpty(), name)
+    }
+
+    @Test fun `ook ingezoomd vallen getallen nergens overheen`() = forAll { name, _, hole, _, view ->
+        for (zoom in listOf(1.5f, 4f)) {
+            val labels = view.arcs(Camera().moved(zoom, view.at(centroid(hole.green)))).mapNotNull { it.label }
+            for ((i, label) in labels.withIndex()) {
+                assertTrue(HoleView.isOnScreen(label), name)
+                assertTrue((labels.drop(i + 1) + view.box + HoleView.CLOSE).none(label::overlaps), name)
+            }
+        }
+    }
+
+    @Test fun `zoomen houdt de plek onder je vinger vast en schuiven stopt bij de rand`() {
+        val finger = Offset(60f, 30f)
+        val near = Camera().moved(2f, finger)
+        assertEquals(0f, (near.at(finger) - finger).getDistance(), 0.01f)
+        assertEquals(Offset(10f, -5f), near.moved(1f, by = Offset(10f, -5f)).at(finger) - near.at(finger))
+        assertEquals(4f, near.moved(9f).zoom)
+        assertEquals(Camera(), near.moved(0.1f))
+        // De rand van de hele kaart komt nooit voorbij de rand van het scherm.
+        val edge = Camera().moved(2f).moved(1f, by = Offset(900f, 0f))
+        assertEquals(0f, edge.at(Offset(0f, 50f)).x, 0.01f)
+    }
+
+    @Test fun `ingezoomd blijft de kaart liggen terwijl je loopt`() {
+        val hole = courses.first { it.id == "best-golf" }.holes[3]
+        val start = hole.tees.getValue(Tee.YELLOW)
+        val green = centroid(hole.green)
+        val later = Coordinate((start.lat + green.lat) / 2, (start.lon + green.lon) / 2)
+        val before = HoleView(start, hole)
+        val walked = HoleView(later, hole, start)
+        assertEquals(before.at(green), walked.at(green))
+        assertEquals(before.at(later), walked.player)
     }
 
     @Test fun `op Best Golf 4 vanaf geel blijft de vijver vrij`() {
         val hole = courses.first { it.id == "best-golf" }.holes[3]
         val view = HoleView(hole.tees.getValue(Tee.YELLOW), hole)
-        val labels = view.arcs.map { assertNotNull(it.label, "${it.meters}") }
-        assertEquals(listOf(50, 100, 150, 200, 250, 300), view.arcs.map { it.meters })
+        val labels = view.arcs().map { assertNotNull(it.label, "${it.meters}") }
+        assertEquals(listOf(50, 100, 150, 200, 250, 300), view.arcs().map { it.meters })
         assertTrue(labels.all { it.center.x < 50 } && view.box.center.x > 50)
         val ponds = hole.hazards.filter { it.kind == HazardKind.WATER }
         assertTrue(ponds.isNotEmpty())

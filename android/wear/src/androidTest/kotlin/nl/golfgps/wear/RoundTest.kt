@@ -11,10 +11,13 @@ import android.net.Uri
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -22,7 +25,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performRotaryScrollInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
@@ -211,6 +216,8 @@ class RoundTest {
         play("the-duke", 13, "26-knikken-duke")
         play("the-duke", 6, "27-par5-duke")
 
+        zoomen()
+
         // Lopen met de kaart open, en sluiten door te vegen.
         tap("Kaart van de hole")
         val hole = model.hole!!
@@ -228,6 +235,59 @@ class RoundTest {
         rule.onNodeWithContentDescription("Kaart van hole 6, $far meter tot de vlag").assertIsDisplayed()
         Thread.sleep(700)
         shot("28-kaart-zonder-gps")
+    }
+
+    /** Met echte vegen, want Wear OS kan die voor teruggaan houden. */
+    @OptIn(ExperimentalTestApi::class)
+    private fun zoomen() {
+        rule.runOnUiThread {
+            model.start(model.courses.first { it.id == "best-golf" }, Loop.A, isFull = true)
+            model.change { it.select(4) }
+        }
+        val hole = model.hole!!
+        val place = hole.tees.getValue(Tee.YELLOW)
+        val middle = greenDistances(place, hole.green).middle
+        val map = "Kaart van hole 4, $middle meter tot midden green"
+        fun isWhole() = rule.onAllNodesWithContentDescription("Hele hole").fetchSemanticsNodes().isEmpty()
+        measureAt(place, "Midden green $middle meter")
+        tap("Kaart van de hole")
+        rule.waitForIdle()
+        assertEquals("Begint ingezoomd", true, isWhole())
+
+        rule.onNodeWithContentDescription(map).performTouchInput { doubleClick(Offset(width * 0.5f, height * 0.4f)) }
+        rule.onNodeWithContentDescription("Hele hole").assertIsDisplayed()
+        Thread.sleep(700)
+        shot("30-zoom-dubbeltik")
+        val before = rule.onRoot().captureToImage().asAndroidBitmap()
+        val size = rule.activity.window.decorView.width
+        shell("input swipe ${size / 20} ${size * 4 / 10} ${size * 6 / 10} ${size * 6 / 10} 400")
+        Thread.sleep(1_000)
+        rule.onNodeWithContentDescription(map).assertIsDisplayed()
+        rule.onNodeWithContentDescription("Hele hole").assertIsDisplayed()
+        assertEquals("Kaart schuift niet", false, rule.onRoot().captureToImage().asAndroidBitmap().sameAs(before))
+        shot("31-zoom-geschoven")
+        tap("Hele hole")
+        rule.waitForIdle()
+        assertEquals("Hele hole werkt niet", true, isWhole())
+
+        rule.onNodeWithContentDescription(map).performRotaryScrollInput { rotateToScrollVertically(size * 1.2f) }
+        rule.onNodeWithContentDescription("Hele hole").assertIsDisplayed()
+        shot("32-zoom-draairing")
+        shell("input keyevent KEYCODE_BACK")
+        rule.waitUntil("Terug gaat niet naar de hele hole", 5_000) { isWhole() }
+        rule.onNodeWithContentDescription(map).assertIsDisplayed()
+
+        rule.onNodeWithContentDescription(map).performTouchInput {
+            pinch(center - Offset(20f, 0f), center - Offset(120f, 0f), center + Offset(20f, 0f), center + Offset(120f, 0f))
+        }
+        rule.onNodeWithContentDescription("Hele hole").assertIsDisplayed()
+        tap("Sluit de kaart")
+        rule.onNodeWithContentDescription("Midden green $middle meter").assertIsDisplayed()
+
+        rule.runOnUiThread {
+            model.start(model.courses.first { it.id == "the-duke" }, Loop.A, isFull = true)
+            model.change { it.select(6) }
+        }
     }
 
     @Test fun slagenMeten() {
