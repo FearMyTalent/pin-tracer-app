@@ -16,7 +16,7 @@ for path in glob.glob("wear/build/outputs/connected_android_test_additional_outp
 shots = glob.glob("wear/build/outputs/connected_android_test_additional_output/**/*.png", recursive=True)
 shots = sorted((s for s in shots if re.match(r"\d", os.path.basename(s))), key=lambda s: int(re.match(r"\d+", os.path.basename(s))[0]))
 if shots:
-    size, columns = 340, 5
+    size, columns = 340, 6
     sheet = Image.new("RGB", (size * columns, size * -(-len(shots) // columns)), "white")
     mask = Image.new("L", (size - 6, size - 6))
     ImageDraw.Draw(mask).ellipse((0, 0, size - 7, size - 7), fill=255)

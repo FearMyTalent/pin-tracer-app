@@ -41,6 +41,8 @@ private data class Tap(val hole: Int, val stroke: Int, val at: Instant, val isPl
 
 /** Wat het afstandscherm toont bij de huidige gps-toestand. */
 data class Display(
+    /** Van waar gemeten wordt: de speler, of de tee. */
+    val from: Coordinate? = null,
     /** Tot de vlag, of tot het midden van de green. */
     val toGo: Int? = null,
     val front: Int? = null,
@@ -260,13 +262,14 @@ class Model(val courses: List<Course>, private val dir: File, private val clock:
         val advice = if (isStale || place == null || !phone.showsClubs) null
         else advice(from, hole, phone.clubs, wind, flag)
         return Display(
+            from = from,
             toGo = flag?.let { distance(from, it).roundToInt() } ?: green.middle,
             front = green.front, back = green.back, isFlag = flag != null,
             club = advice?.club?.name, withWind = wind != null, isStale = isStale,
             missing = if (place == null && reading != Reading.Away) problem ?: "zoekt gps" else null,
             note = when {
                 place == null -> "vanaf tee ${round.tee.label.lowercase()}"
-                age > 10 -> "$age s geleden"
+                age > 10 -> "$age s oud"
                 reading is Reading.Approximate -> "± ${reading.meters} m"
                 reading is Reading.Poor -> "± ${reading.meters} m"
                 else -> null

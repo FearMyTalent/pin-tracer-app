@@ -34,6 +34,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalConfiguration
@@ -70,32 +71,35 @@ import java.time.Instant
 import java.util.Date
 
 // Dezelfde kleuren als App/Style.swift.
-private val Forest = Color(0xFF142D24)
+internal val Forest = Color(0xFF142D24)
 private val Pine = Color(0xFF285443)
 private val Sage = Color(0xFFA2B9B0)
 private val Cream = Color(0xFFF7F5EF)
 /** Alleen voor vlakken met donkere tekst. */
 private val Gold = Color(0xFFB79B63)
 /** Voor tekst op bosgroen: daar valt het gewone goud weg. */
-private val PhotoGold = Color(0xFFFAD98C)
+internal val PhotoGold = Color(0xFFFAD98C)
 
 /** Een honderdste van de schermbreedte: elk horloge krijgt dezelfde indeling. */
-private val Number.u: Dp @Composable get() = (toFloat() * LocalConfiguration.current.screenWidthDp / 100).dp
+internal val Number.u: Dp @Composable get() = (toFloat() * LocalConfiguration.current.screenWidthDp / 100).dp
+
+/** Wat je tijdens een ronde over de drie schermen heen opent. */
+private enum class Panel { MAP, CLUBS }
 
 @Composable
 fun App(activity: MainActivity) {
     val model = activity.model
     var picked by remember { mutableStateOf<Course?>(null) }
-    var picksClub by remember { mutableStateOf(false) }
+    var panel by remember { mutableStateOf<Panel?>(null) }
     // Na het kiezen van een club kom je terug bij je slagen.
     var firstPage by remember { mutableStateOf(0) }
     val round = model.round
     if (activity.isAmbient && round != null) return Dimmed(round, model.now)
 
-    key(round == null, picked, picksClub) {
+    key(round == null, picked, panel) {
         BasicSwipeToDismissBox(
             onDismissed = {
-                if (round != null && picksClub) picksClub = false
+                if (round != null && panel != null) panel = null
                 else if (round == null && picked != null) picked = null
                 else activity.finish()
             },
@@ -104,14 +108,19 @@ fun App(activity: MainActivity) {
                 when {
                     round != null -> when {
                         isBackground -> Unit
-                        picksClub && model.lastMark != null -> Clubs(model) { picksClub = false }
+                        panel == Panel.MAP -> HoleMap(model) { panel = null }
+                        panel == Panel.CLUBS && model.lastMark != null -> Clubs(model) { panel = null }
                         else -> RoundPages(model, round, firstPage, activity::fixLocation) {
-                            firstPage = 1
-                            picksClub = true
+                            firstPage = if (it == Panel.CLUBS) 1 else 0
+                            panel = it
                         }
                     }
                     picked == null || isBackground -> Courses(model.courses) { picked = it }
-                    else -> NewRound(model, picked!!) { picked = null }
+                    else -> NewRound(model, picked!!) {
+                        picked = null
+                        panel = null
+                        firstPage = 0
+                    }
                 }
             }
         }
@@ -121,14 +130,14 @@ fun App(activity: MainActivity) {
 // MARK: Ronde
 
 @Composable
-private fun RoundPages(model: Model, round: Round, firstPage: Int, fixLocation: () -> Unit, pickClub: () -> Unit) {
+private fun RoundPages(model: Model, round: Round, firstPage: Int, fixLocation: () -> Unit, open: (Panel) -> Unit) {
     val pages = rememberPagerState(firstPage) { 3 }
     val scope = rememberCoroutineScope()
     Box(Modifier.fillMaxSize()) {
         VerticalPager(pages) { page ->
             when (page) {
-                0 -> Distance(model, round, fixLocation)
-                1 -> Strokes(model, round, pickClub)
+                0 -> Distance(model, round, fixLocation) { open(Panel.MAP) }
+                1 -> Strokes(model, round) { open(Panel.CLUBS) }
                 else -> Holes(model, round) { scope.launch { pages.animateScrollToPage(0) } }
             }
         }
@@ -139,7 +148,7 @@ private fun RoundPages(model: Model, round: Round, firstPage: Int, fixLocation: 
 }
 
 @Composable
-private fun Distance(model: Model, round: Round, fixLocation: () -> Unit) = Box(Modifier.fillMaxSize()) {
+private fun Distance(model: Model, round: Round, fixLocation: () -> Unit, openMap: () -> Unit) = Box(Modifier.fillMaxSize()) {
     val state = model.display()
     val fade = Modifier.alpha(if (state.isStale) 0.55f else 1f)
     Step("Vorige hole", isForward = false, round.canGoBack) { model.change(Round::back) }
@@ -150,32 +159,41 @@ private fun Distance(model: Model, round: Round, fixLocation: () -> Unit) = Box(
     val spoken = state.toGo?.let { "${if (state.isFlag) "Vlag" else "Midden green"} $it meter" } ?: "Afstand onbekend"
     Label("${state.toGo ?: "–"}", 37, top(27.5).then(fade).clearAndSetSemantics { contentDescription = spoken }, weight = 800)
     val sides = state.front?.let { front -> state.back?.let { front to it } }
-    if (state.missing != null) {
-        // Vanaf de tee, want er is geen plek. Een tik helpt als de locatie uit staat.
-        val fix = if (model.problem != null) Modifier.clickable(onClickLabel = "Herstellen", onClick = fixLocation) else Modifier
-        Column(top(63).then(fix), Arrangement.spacedBy(0.8.u), Alignment.CenterHorizontally) {
-            Label(if (state.isFlag) "tot de vlag" else sides?.let { "${it.first} voor, ${it.second} achter" }.orEmpty(), 7.4)
-            Label(state.missing, 7.4, color = PhotoGold, weight = 700)
+    val sidesText = sides?.let { "${it.first} voor, ${it.second} achter" }
+    val note = state.note ?: "wind".takeIf { state.club != null && state.withWind }
+    val isFromTee = state.missing != null || state.note?.startsWith("vanaf") == true
+    when {
+        // Een tik helpt als de locatie uit staat.
+        isFromTee -> Column(
+            top(61).then(if (model.problem != null) Modifier.clickable(onClickLabel = "Herstellen", onClick = fixLocation) else Modifier),
+            Arrangement.spacedBy((-0.3).u), Alignment.CenterHorizontally,
+        ) {
+            Label(if (state.isFlag) "tot de vlag" else sidesText.orEmpty(), 7)
+            state.missing?.let { Label(it, 7, color = PhotoGold, weight = 700) }
             Label(state.note.orEmpty(), 7, color = PhotoGold)
         }
-        return@Box
-    }
-    when {
-        state.isFlag -> {
-            Label("tot de vlag", 7.4, top(63).then(fade), PhotoGold)
-            if (sides != null) Label("${sides.first} voor, ${sides.second} achter", 7.4, top(71.5).then(fade))
+        state.isFlag || sides == null -> {
+            Label(listOfNotNull(if (state.isFlag) "tot de vlag" else "op de green", note).joinToString(", "), 7.4, top(63).then(fade), PhotoGold)
+            if (sidesText != null) Label(sidesText, 7.4, top(71).then(fade))
         }
-        sides == null -> Label("op de green", 8.6, top(66).then(fade), weight = 700)
-        else -> Row(top(62).then(fade), Arrangement.spacedBy(9.u)) {
-            Side(sides.first, "voor")
-            Side(sides.second, "achter")
+        else -> Row(top(62), Arrangement.spacedBy(if (note == null) 9.u else 3.u), Alignment.CenterVertically) {
+            Box(fade) { Side(sides.first, "voor") }
+            note?.let { Label(it, 7, color = PhotoGold) }
+            Box(fade) { Side(sides.second, "achter") }
         }
     }
-    Row(top(84), Arrangement.spacedBy(2.5.u), Alignment.CenterVertically) {
+    Row(top(82.5), Arrangement.spacedBy(2.5.u), Alignment.CenterVertically) {
         state.club?.let {
             Label(it, 9.6, Modifier.background(Gold, CircleShape).padding(horizontal = 5.5.u, vertical = 1.u).semantics { contentDescription = "Neem $it" }, Forest, 800)
         }
-        (state.note ?: "wind".takeIf { state.club != null && state.withWind })?.let { Label(it, 7, color = PhotoGold) }
+        // Het tikvlak loopt door tot de rand van het scherm.
+        Tap("Kaart van de hole", Modifier.size(if (state.club == null) 30.u else 18.u, 17.5.u), true, RectangleShape, Color.Transparent, openMap) {
+            Box(Modifier.size(14.u).background(Pine, CircleShape), Alignment.Center) {
+                Lines(8.5, listOf(0f to .22f, .33f to .08f, .67f to .22f, 1f to .08f, 1f to .78f, .67f to .92f, .33f to .78f, 0f to .92f, 0f to .22f), width = 0.09f)
+                Lines(8.5, listOf(.33f to .08f, .33f to .78f), width = 0.09f)
+                Lines(8.5, listOf(.67f to .22f, .67f to .92f), width = 0.09f)
+            }
+        }
     }
 }
 
@@ -367,10 +385,10 @@ private val Tee.color: Color
 
 /** Vaste plek op het scherm, in honderdsten van de breedte vanaf boven. */
 @Composable
-private fun BoxScope.top(y: Number): Modifier = Modifier.align(Alignment.TopCenter).absoluteOffset(y = y.u)
+internal fun BoxScope.top(y: Number): Modifier = Modifier.align(Alignment.TopCenter).absoluteOffset(y = y.u)
 
 @Composable
-private fun Label(text: String, size: Number, modifier: Modifier = Modifier, color: Color = Cream, weight: Int = 600, font: FontFamily? = null) {
+internal fun Label(text: String, size: Number, modifier: Modifier = Modifier, color: Color = Cream, weight: Int = 600, font: FontFamily? = null) {
     // De maat volgt het scherm, niet de letterinstelling: de letters zijn al zo groot als er past.
     val sp = with(LocalDensity.current) { size.u.toSp() }
     BasicText(text, modifier, TextStyle(color, sp, FontWeight(weight), fontFamily = font, lineHeight = sp * 1.1f, textAlign = TextAlign.Center, fontFeatureSettings = "tnum"))
@@ -384,7 +402,7 @@ private fun Title(text: String) {
 }
 
 @Composable
-private fun Tap(
+internal fun Tap(
     name: String, modifier: Modifier, isEnabled: Boolean, shape: Shape, color: Color, onClick: () -> Unit, content: @Composable BoxScope.() -> Unit,
 ) = Box(
     modifier.alpha(if (isEnabled) 1f else 0.35f).clip(shape).background(color)
@@ -415,8 +433,8 @@ private fun WatchList(
 
 /** Een lijn door deze punten, in delen van de maat. */
 @Composable
-private fun Lines(size: Number, points: List<Pair<Float, Float>>, color: Color = Cream) = Canvas(Modifier.size(size.u)) {
+internal fun Lines(size: Number, points: List<Pair<Float, Float>>, color: Color = Cream, width: Float = 0.15f) = Canvas(Modifier.size(size.u)) {
     points.map { (x, y) -> Offset(x * this.size.width, y * this.size.height) }.zipWithNext { a, b ->
-        drawLine(color, a, b, this.size.width * 0.15f, StrokeCap.Round)
+        drawLine(color, a, b, this.size.width * width, StrokeCap.Round)
     }
 }

@@ -100,7 +100,7 @@ class ModelTest {
         model.measure(4.0)
         time = time.plusSeconds(40)
         model.tick()
-        assertEquals(Triple(140, "40 s geleden", true), model.display().let { Triple(it.toGo, it.note, it.isStale) })
+        assertEquals(Triple(140, "40 s oud", true), model.display().let { Triple(it.toGo, it.note, it.isStale) })
         time = time.plusSeconds(30)
         model.tick()
         model.assertFromTee("zoekt gps")
@@ -118,7 +118,7 @@ class ModelTest {
     private fun Model.assertFromTee(missing: String) {
         val hole = haverleij.holes[0]
         val green = greenDistances(hole.tees.getValue(Tee.YELLOW), hole.green)
-        assertEquals(Display(green.middle, green.front, green.back, note = "vanaf tee geel", missing = missing), display())
+        assertEquals(Display(hole.tees.getValue(Tee.YELLOW), green.middle, green.front, green.back, note = "vanaf tee geel", missing = missing), display())
     }
 
     @Test fun `gedimd zoekt de gps door tot de eerste goede meting`() {

@@ -18,7 +18,7 @@ android {
         minSdk = 30
         targetSdk = 36
         versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 0)
-        versionName = "0.2"
+        versionName = "0.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
@@ -66,4 +66,7 @@ dependencies {
 }
 
 // De tests lezen de baanbestanden van de iPhone-app.
-tasks.withType<Test>().configureEach { systemProperty("courses", rootDir.resolve("../App/Resources/courses").path) }
+tasks.withType<Test>().configureEach {
+    systemProperty("courses", rootDir.resolve("../App/Resources/courses").path)
+    inputs.dir(rootDir.resolve("../App/Resources/courses"))
+}

@@ -34,6 +34,7 @@ import com.google.android.gms.wearable.Wearable
 import nl.golfgps.core.Bag
 import nl.golfgps.core.Coordinate
 import nl.golfgps.core.Hole
+import nl.golfgps.core.Loop
 import nl.golfgps.core.Packet
 import nl.golfgps.core.PhoneData
 import nl.golfgps.core.Player
@@ -170,6 +171,53 @@ class RoundTest {
         shot("13-arm-omlaag")
         rule.runOnUiThread { rule.activity.isAmbient = false }
         measureAt(place, "Vlag ${Math.round(distance(place, flag))} meter")
+    }
+
+    /** Een par 3, een par 5 met knik, een knik met water, en de hole uit het voorbeeld van de tee en halverwege. */
+    @Test fun kaart() {
+        useFakeGps()
+        fun play(course: String, number: Int, name: String, meters: Double? = null) {
+            rule.runOnUiThread {
+                model.start(model.courses.first { it.id == course }, if (number > 9) Loop.B else Loop.A, isFull = true)
+                model.change { it.select(number) }
+            }
+            val hole = model.hole!!
+            val place = meters?.let { hole.before(it) } ?: hole.tees.getValue(Tee.YELLOW)
+            val middle = greenDistances(place, hole.green).middle
+            measureAt(place, "Midden green $middle meter")
+            tap("Kaart van de hole")
+            rule.onNodeWithContentDescription("Kaart van hole $number, $middle meter tot midden green").assertIsDisplayed()
+            Thread.sleep(700)
+            shot(name)
+            tap("Sluit de kaart")
+            rule.onNodeWithContentDescription("Midden green $middle meter").assertIsDisplayed()
+        }
+        play("best-golf", 4, "20-voorbeeld-tee")
+        play("best-golf", 4, "21-voorbeeld-halverwege", 168.0)
+        play("best-golf", 4, "22-voorbeeld-bij-green", 40.0)
+        play("bonte-bij", 10, "23-par3")
+        play("haverleij", 11, "24-par5")
+        play("loonsche-duynen", 3, "25-knikken")
+        play("the-duke", 13, "26-knikken-duke")
+        play("the-duke", 6, "27-par5-duke")
+
+        // Lopen met de kaart open, en sluiten door te vegen.
+        tap("Kaart van de hole")
+        val hole = model.hole!!
+        val place = hole.before(130.0)
+        measureAt(place, "Kaart van hole 6, ${greenDistances(place, hole.green).middle} meter tot midden green")
+        rule.onRoot().performTouchInput { swipeRight(startX = width * 0.1f, durationMillis = 200) }
+        rule.waitUntil("De kaart sluit niet", 5_000) { rule.onAllNodesWithContentDescription("Kaart van de hole").fetchSemanticsNodes().isNotEmpty() }
+        // Zonder gps: vanaf de tee, en de vlag van de telefoon.
+        rule.runOnUiThread {
+            model.fix = null
+            model.receive(Packet(model.phone.copy(flags = mapOf(6 to hole.green.first())), model.rounds))
+        }
+        tap("Kaart van de hole")
+        val far = Math.round(distance(hole.tees.getValue(Tee.YELLOW), hole.green.first()))
+        rule.onNodeWithContentDescription("Kaart van hole 6, $far meter tot de vlag").assertIsDisplayed()
+        Thread.sleep(700)
+        shot("28-kaart-zonder-gps")
     }
 
     @Test fun slagenMeten() {
