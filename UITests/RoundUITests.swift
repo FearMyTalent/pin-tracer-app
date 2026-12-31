@@ -435,6 +435,11 @@ final class RoundUITests: XCTestCase {
         tap(button("Totaal 3"))
         tap(app.buttons["Kaart van jou"])
         expect(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Baanhandicap ")).firstMatch)
+        // Chips en putts staan aan: ook zonder putt een kolom, en de totalen in één regel.
+        let totals = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Totaal: Par")).firstMatch
+        scroll(to: totals)
+        expect(totals)
+        XCTAssertTrue(totals.label.contains("Chip 0, Putt 0"), totals.label)
         try shot("mijnkaart")
         app.navigationBars["Mijn kaart"].buttons.firstMatch.tap()
         tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "1, 5, 2")).firstMatch)

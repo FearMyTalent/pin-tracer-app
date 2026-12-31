@@ -9,6 +9,8 @@ struct Scorecard: View {
     /// De uitgebreide kaart van een speler uit de groep.
     var name: String?
     @State private var opened: Int?
+    @AppStorage("showsPenalties") private var showsPenalties = true
+    @AppStorage("showsPutts") private var showsPutts = false
 
     private var course: Course { model.course(of: round) }
     private var loops: [Loop] { round.loops(withCurrent: onSelect != nil) }
@@ -87,15 +89,39 @@ struct Scorecard: View {
         if let onSelect { Button { onSelect(hole.number) } label: { line } } else { line }
     }
 
+    /// Kolommen achter de punten: wat aan staat bij Info en instellingen, en wat in deze ronde al is geteld.
+    private var kinds: [(title: String, kind: StrokeKind, isOn: Bool)] {
+        let all: [(title: String, kind: StrokeKind, isOn: Bool)] = [("Straf", .penalty, showsPenalties), ("Chip", .chip, showsPutts), ("Putt", .putt, showsPutts)]
+        return all.filter { $0.isOn || round.count($0.kind) > 0 }
+    }
+
     private var single: some View {
         let score = round.score(on: course), points = round.points(on: course)
         let hasPoints = loops.contains { round.courseHandicap(hole: $0.holes.lowerBound, on: course) != nil }
-        let kinds = kindTotals([round])
+        let kinds = self.kinds, isWide = !kinds.isEmpty
+        var titles = ["Hole", "Par", isWide ? "Slag" : "Slagen", "+/-"]
+        var totals = round.strokes.isEmpty ? ["–", "–", "–"] : ["\(score.strokes - score.toPar)", "\(score.strokes)", score.toParText]
+        if hasPoints {
+            titles += ["Extra", isWide ? "Punt" : "Punten"]
+            totals += ["", points.map { "\($0)" } ?? "–"]
+        }
+        titles += kinds.map(\.title)
+        totals += kinds.map { "\(round.count($0.kind))" }
+        let spoken = zip(titles.dropFirst(), totals).filter { !$1.isEmpty }.map { "\($0) \($1)" }.joined(separator: ", ")
         return List {
             Section {
                 ForEach(holes, id: \.number) { hole in
-                    select(hole, scoreRow(hole, [round], [toParText(hole, round)] + (hasPoints ? stableford(hole) : [])))
+                    let counts = kinds.map { round.count($0.kind, onHole: hole.number) }.map { $0 > 0 ? "\($0)" : "–" }
+                    select(hole, scoreRow(hole, [round], [toParText(hole, round)] + (hasPoints ? stableford(hole) : []) + counts, boldLast: kinds.count))
+                        .listRowBackground(shaded(.cream, .sage.opacity(0.24), last: kinds.count, of: titles.count))
                 }
+                scoreRow([""] + totals)
+                    .overlay(alignment: .leading) { Text("Totaal").font(isWide ? .caption : .subheadline).padding(.leading, isWide ? 5 : 12) }
+                    .bold()
+                    .dynamicTypeSize(...DynamicTypeSize.large)
+                    .listRowBackground(shaded(.gold, .forest.opacity(0.12), last: kinds.count, of: titles.count))
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Totaal: \(spoken)")
             } header: {
                 VStack(spacing: 16) {
                     HStack {
@@ -105,21 +131,23 @@ struct Scorecard: View {
                         scoreTotal("Holes", "\(round.strokes.count)")
                     }
                     if let handicapLine { Text(handicapLine).font(.subheadline.weight(.medium)).multilineTextAlignment(.center) }
-                    scoreRow(["Hole", "Par", "Slagen", "+/-"] + (hasPoints ? ["Extra", "Punten"] : [])).font(.subheadline.weight(.medium)).foregroundStyle(Color.photoGold)
+                    scoreRow(titles).font((isWide ? Font.footnote : .subheadline).weight(.medium)).foregroundStyle(Color.photoGold)
+                        .dynamicTypeSize(...(isWide ? DynamicTypeSize.large : .xLarge))
                 }
                 .foregroundStyle(Color.cream)
                 .padding(.bottom, 4)
             }
             .creamRows()
             .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
-            if !kinds.isEmpty {
-                Section {
-                    HStack { ForEach(kinds, id: \.title) { scoreTotal($0.title, $0.values[0], .forest) } }
-                }
-                .creamRows()
-            }
         }
-        .listSectionSpacing(14)
+    }
+
+    /// Achtergrond van een regel, met de laatste kolommen iets donkerder.
+    private func shaded(_ color: Color, _ shade: Color, last: Int, of columns: Int) -> some View {
+        HStack(spacing: 0) {
+            ForEach(0..<columns, id: \.self) { $0 < columns - last ? Color.clear : shade }
+        }
+        .background(color)
     }
 
     private func stableford(_ hole: Hole) -> [String] {
@@ -137,10 +165,11 @@ struct Scorecard: View {
 }
 
 /// Zoals op een papieren kaart: een rondje onder par, een vierkant erboven.
-@MainActor func scoreRow(_ cells: [String], toPar: [Int?] = []) -> some View {
+@MainActor func scoreRow(_ cells: [String], toPar: [Int?] = [], boldLast: Int = 0) -> some View {
     HStack(spacing: 0) {
         ForEach(Array(cells.enumerated()), id: \.offset) { index, cell in
             Text(cell)
+                .fontWeight(index < cells.count - boldLast ? nil : .bold)
                 .fixedSize()
                 .frame(width: 34, height: 34)
                 .background {
@@ -156,17 +185,17 @@ struct Scorecard: View {
         }
     }
     .monospacedDigit()
-    // Groter past niet: zes kolommen naast elkaar.
+    // Groter past niet: tot negen kolommen naast elkaar.
     .dynamicTypeSize(...DynamicTypeSize.xLarge)
     .contentShape(.rect)
 }
 
 /// Regel van een hole: de slagen van elke speler, en wat er nog achter komt.
-@MainActor func scoreRow(_ hole: Hole, _ seats: [Round], _ more: [String] = []) -> some View {
+@MainActor func scoreRow(_ hole: Hole, _ seats: [Round], _ more: [String] = [], boldLast: Int = 0) -> some View {
     let strokes = seats.map { $0.strokes[hole.number] }
     return scoreRow(
         ["\(hole.number)", "\(hole.par)"] + strokes.map { $0.map { "\($0)" } ?? "–" } + more,
-        toPar: [nil, nil] + strokes.map { $0.map { $0 - hole.par } })
+        toPar: [nil, nil] + strokes.map { $0.map { $0 - hole.par } }, boldLast: boldLast)
 }
 
 /// Gouden regel onder de holes, met een waarde per speler.

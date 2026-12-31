@@ -56,7 +56,7 @@ struct InfoScreen: View {
                 } header: {
                     SectionTitle("Knoppen bij je slagen")
                 } footer: {
-                    Text("Elke tik telt als één slag. Op de scorekaart staan je totalen onder de holes.").smallPrint()
+                    Text("Elke tik telt als één slag. Op de scorekaart krijgen ze een eigen kolom, met de totalen onderaan.").smallPrint()
                 }
                 .creamRows()
                 Section {
