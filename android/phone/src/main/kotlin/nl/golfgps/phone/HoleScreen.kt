@@ -603,11 +603,12 @@ private fun Distances(state: Display, hole: Hole) = Column(Modifier.fillMaxWidth
     val front = green?.front.orDash()
     val back = green?.back.orDash()
     val label = if (green == null) "Afstand onbekend" else "${state.title} ${state.toGo} meter, voor $front, achter $back"
+    val isTiny = LocalConfiguration.current.screenHeightDp < 700
     // Hoog genoeg voor twee adviesvlakken: anders verspringt de kaart als er een bij komt.
-    Box(Modifier.fillMaxWidth().heightIn(min = if (state.advice == null) 0.dp else 92.dp)) {
+    Box(Modifier.fillMaxWidth().heightIn(min = if (state.advice == null) 0.dp else if (isTiny) 86.dp else 98.dp)) {
         Column(Modifier.align(Alignment.Center).clearAndSetSemantics { contentDescription = label }, horizontalAlignment = Alignment.CenterHorizontally) {
             Text(state.title, color = Caption, style = Type.small)
-            val size = if (LocalConfiguration.current.screenHeightDp < 700) 54 else if (isLowScreen()) 64 else 76
+            val size = if (isTiny) 54 else if (isLowScreen()) 64 else 76
             Text(state.toGo.orDash(), fontSize = size.sp, lineHeight = (size + 2).sp, fontWeight = FontWeight.Bold)
         }
         val origin = state.origin
@@ -647,7 +648,8 @@ private fun Distances(state: Display, hole: Hole) = Column(Modifier.fillMaxWidth
                 val small = if (differs) Type.small.copy(fontSize = 12.sp, lineHeight = 14.sp) else Type.small
                 Text("Advies", style = small)
                 Text(club.name, fontSize = if (differs) 24.sp else 30.sp, lineHeight = if (differs) 25.sp else 36.sp, fontWeight = FontWeight.Bold)
-                Text("${club.meters} m", style = small)
+                // Met twee vlakken past deze regel niet op een lage telefoon. De meters staan ook in de clublijst.
+                if (!differs || !isTiny) Text("${club.meters} m", style = small)
             }
         }
     }
